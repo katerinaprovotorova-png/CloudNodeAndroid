@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">CloudNode</string>
     <string name="app_name_long" translatable="false">CloudNode for Android</string>
-    <string name="app_desc">The universal proxy toolchain for Android, written in Kotlin.</string>
+    <string name="app_desc">CloudNode is a secure VPN app for Android.</string>
     <string name="project">Project</string>
     <string name="github">Source code</string>
     <string name="telegram">Telegram update channel</string>
