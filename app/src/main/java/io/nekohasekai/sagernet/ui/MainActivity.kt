@@ -499,8 +499,8 @@ class MainActivity : ThemedActivity(),
                     createBridgeAndOpenBot()
                 }
             }
-            .setNegativeButton("❌ Выйти и удалить данные") { _, _ ->
-                deleteUserFromServer { SagerNet.stopService() }
+            .setNegativeButton("Отключиться") { _, _ ->
+                SagerNet.stopService()
             }
             .setCancelable(false)
             .show()
