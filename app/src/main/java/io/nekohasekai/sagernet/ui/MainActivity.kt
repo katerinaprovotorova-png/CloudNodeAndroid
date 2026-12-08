@@ -313,20 +313,38 @@ class MainActivity : ThemedActivity(),
     private fun showRewardedAd(afterAd: () -> Unit) {
         val ad = rewardedAd
         if (ad == null) {
-            afterAd()
+            snackbar("Реклама ещё загружается. Попробуйте немного позже.").show()
             loadRewardedAd()
             return
         }
+
+        var rewardGranted = false
         ad.setAdEventListener(object : RewardedAdEventListener {
             override fun onAdShown() {}
             override fun onAdClicked() {}
             override fun onAdImpression(impressionData: ImpressionData?) {}
-            override fun onRewarded(reward: Reward) {}
-            override fun onAdFailedToShow(adError: AdError) {
-                ad.setAdEventListener(null); rewardedAd = null; afterAd(); loadRewardedAd()
+
+            override fun onRewarded(reward: Reward) {
+                if (!rewardGranted) {
+                    rewardGranted = true
+                    afterAd()
+                }
             }
+
+            override fun onAdFailedToShow(adError: AdError) {
+                ad.setAdEventListener(null)
+                rewardedAd = null
+                snackbar("Не удалось показать рекламу. Попробуйте ещё раз.").show()
+                loadRewardedAd()
+            }
+
             override fun onAdDismissed() {
-                ad.setAdEventListener(null); rewardedAd = null; afterAd(); loadRewardedAd()
+                ad.setAdEventListener(null)
+                rewardedAd = null
+                if (!rewardGranted) {
+                    snackbar("Чтобы получить доступ, необходимо досмотреть рекламу.").show()
+                }
+                loadRewardedAd()
             }
         })
         ad.show(this)
