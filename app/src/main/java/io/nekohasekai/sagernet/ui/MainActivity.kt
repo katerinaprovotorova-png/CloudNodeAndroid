@@ -125,7 +125,7 @@ class MainActivity : ThemedActivity(),
         // ✅ Логика кнопки самолётика с проверкой платного статуса
         binding.fab.setOnClickListener {
             if (DataStore.serviceState.canStop) {
-                deleteUserFromServer { SagerNet.stopService() }
+                SagerNet.stopService()
             } else {
                 checkPaidStatus { isPaid ->
                     if (isPaid) {
