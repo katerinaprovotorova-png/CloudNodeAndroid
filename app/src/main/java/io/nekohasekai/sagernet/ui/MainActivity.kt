@@ -220,7 +220,6 @@ class MainActivity : ThemedActivity(),
             onNewIntent(intent)
         }
 
-        refreshNavMenu(DataStore.enableClashAPI)
 
         if (Build.VERSION.SDK_INT >= 33) {
             val checkPermission = ContextCompat.checkSelfPermission(this@MainActivity, POST_NOTIFICATIONS)
@@ -557,12 +556,6 @@ class MainActivity : ThemedActivity(),
 
     // ===============================================================
 
-    fun refreshNavMenu(clashApi: Boolean) {
-        if (::navigation.isInitialized) {
-            navigation.menu.findItem(R.id.nav_traffic)?.isVisible = clashApi
-        }
-    }
-
     // ✅ ОБРАБОТКА АВТОМАТИЧЕСКОГО ИМПОРТА ПОСЛЕ ОПЛАТЫ
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -628,7 +621,7 @@ class MainActivity : ThemedActivity(),
         group.name = group.name.takeIf { !it.isNullOrBlank() } ?: ("Subscription #" + System.currentTimeMillis())
 
         runOnUiThread {
-            displayFragmentWithId(R.id.nav_group)
+            displayFragment(ConfigurationFragment())
             MaterialAlertDialogBuilder(this@MainActivity).setTitle(R.string.subscription_import)
                 .setMessage(getString(R.string.subscription_import_message, name))
                 .setPositiveButton(R.string.yes) { _, _ -> lifecycleScope.launch(Dispatchers.IO) { finishImportSubscription(group) } }
