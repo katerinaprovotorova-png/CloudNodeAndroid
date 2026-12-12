@@ -176,8 +176,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         super.onViewCreated(view, savedInstanceState)
 
         if (!select) {
-            toolbar.inflateMenu(R.menu.add_profile_menu)
-            toolbar.setOnMenuItemClickListener(this)
+            // CloudNode users receive their connection profile from the service.
+            // Keep manual proxy import and profile creation out of the customer UI.
+            toolbar.title = getString(R.string.app_name)
+            toolbar.menu.clear()
         } else {
             toolbar.setTitle(titleRes)
             toolbar.setNavigationIcon(R.drawable.ic_navigation_close)
