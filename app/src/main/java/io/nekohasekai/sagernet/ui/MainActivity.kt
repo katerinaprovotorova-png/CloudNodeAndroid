@@ -65,8 +65,10 @@ import io.nekohasekai.sagernet.ktx.isPreview
 import io.nekohasekai.sagernet.ktx.launchCustomTab
 import io.nekohasekai.sagernet.ktx.parseProxies
 import io.nekohasekai.sagernet.ktx.readableMessage
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -77,6 +79,41 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
+private object PremiumSessionTimer {
+    private const val PREFS = "cloudnode_session"
+    private const val STARTED_AT = "premium_session_started_elapsed"
+    private const val EXPIRED = "premium_session_expired"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+
+    fun start(startedAt: Long) {
+        if (job?.isActive == true) return
+        val remainingMs = (60 * 60 * 1000L - (android.os.SystemClock.elapsedRealtime() - startedAt))
+            .coerceAtLeast(0L)
+        job = scope.launch {
+            delay(remainingMs)
+            if (DataStore.serviceState.canStop) {
+                SagerNet.application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean(EXPIRED, true).apply()
+                SagerNet.stopService()
+            }
+            job = null
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+    }
+
+    fun consumeExpiredFlag(): Boolean {
+        val prefs = SagerNet.application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val expired = prefs.getBoolean(EXPIRED, false)
+        if (expired) prefs.edit().remove(EXPIRED).apply()
+        return expired
+    }
+}
+
 class MainActivity : ThemedActivity(),
     SagerConnection.Callback,
     OnPreferenceDataStoreChangeListener,
@@ -85,7 +122,6 @@ class MainActivity : ThemedActivity(),
     lateinit var binding: LayoutMainBinding
     lateinit var navigation: NavigationView
 
-    private var sessionTimerJob: Job? = null
     private val premiumSessionPrefs by lazy { getSharedPreferences("cloudnode_session", MODE_PRIVATE) }
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
@@ -516,16 +552,7 @@ class MainActivity : ThemedActivity(),
                     .putLong("premium_session_started_elapsed", it)
                     .apply()
             }
-        val remainingMs = (60 * 60 * 1000L - (now - sessionStartedAt)).coerceAtLeast(0L)
-
-        if (sessionTimerJob?.isActive == true) return
-        sessionTimerJob = lifecycleScope.launch {
-            delay(remainingMs)
-            if (DataStore.serviceState.canStop) {
-                SagerNet.stopService()
-                showPremiumSessionLimitDialog()
-            }
-        }
+        PremiumSessionTimer.start(sessionStartedAt)
     }
 
     // ===============================================================
@@ -717,14 +744,16 @@ class MainActivity : ThemedActivity(),
                 }
             }
         } else {
-            sessionTimerJob?.cancel()
-            sessionTimerJob = null
             // Idle is a temporary UI state during Activity/service reconnection.
-            // Keep the timestamp until the service confirms Stopping or Stopped.
+            // Keep the timer and timestamp until the service confirms Stopping or Stopped.
             if (state != BaseService.State.Idle) {
+                PremiumSessionTimer.cancel()
                 premiumSessionPrefs.edit()
                     .remove("premium_session_started_elapsed")
                     .apply()
+            }
+            if (state == BaseService.State.Stopped && PremiumSessionTimer.consumeExpiredFlag()) {
+                showPremiumSessionLimitDialog()
             }
         }
 
