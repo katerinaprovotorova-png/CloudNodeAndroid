@@ -209,7 +209,6 @@ class MainActivity : ThemedActivity(),
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                 val username = "tg_$deviceId"
                 
-                android.util.Log.d("CloudNode", "CHECK_PAID URL: $API_BASE_URL/check_paid?username=$username")
 
                 val client = OkHttpClient.Builder()
                     .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -223,7 +222,6 @@ class MainActivity : ThemedActivity(),
                 val resp = client.newCall(req).execute()
                 val body = resp.body?.string() ?: "{}"
                 
-                android.util.Log.d("CloudNode", "CHECK_PAID RESPONSE: $body")
 
                 if (resp.isSuccessful) {
                     val json = JSONObject(body)
@@ -232,12 +230,10 @@ class MainActivity : ThemedActivity(),
                     onResult(isPaid)
                 } else {
                     premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
-                    android.util.Log.e("CloudNode", "CHECK_PAID HTTP ERROR: ${resp.code}")
                     onResult(false)
                 }
             } catch (e: Exception) {
                 premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
-                android.util.Log.e("CloudNode", "CHECK_PAID EXCEPTION", e)
                 onResult(false)
             }
         }
@@ -395,8 +391,6 @@ class MainActivity : ThemedActivity(),
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                 val username = "android_$deviceId"
                 
-                android.util.Log.d("CloudNode", "API_BASE_URL: $API_BASE_URL")
-                android.util.Log.d("CloudNode", "Username: $username")
 
                 val client = OkHttpClient.Builder()
                     .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -405,7 +399,6 @@ class MainActivity : ThemedActivity(),
 
                 // 1. Проверяем существующего пользователя
                 val checkUrl = "$API_BASE_URL/check_user?username=$username"
-                android.util.Log.d("CloudNode", "CHECK URL: $checkUrl")
                 
                 val checkReq = Request.Builder()
                     .url(checkUrl)
@@ -415,7 +408,6 @@ class MainActivity : ThemedActivity(),
 
                 val checkResp = client.newCall(checkReq).execute()
                 val checkBody = checkResp.body?.string() ?: throw Exception("Пустой ответ от check_user")
-                android.util.Log.d("CloudNode", "CHECK RESPONSE: $checkBody")
 
                 val checkJson = JSONObject(checkBody)
                 val exists = checkJson.optBoolean("exists", false)
@@ -435,7 +427,6 @@ class MainActivity : ThemedActivity(),
                 GroupManager.clearGroup(targetGroupId)
 
                 val createUrl = "$API_BASE_URL/create_user"
-                android.util.Log.d("CloudNode", "CREATE URL: $createUrl")
 
                 val createReq = Request.Builder()
                     .url(createUrl)
@@ -445,7 +436,6 @@ class MainActivity : ThemedActivity(),
 
                 val createResp = client.newCall(createReq).execute()
                 val createBody = createResp.body?.string() ?: throw Exception("Пустой ответ от create_user")
-                android.util.Log.d("CloudNode", "CREATE RESPONSE: $createBody")
 
                 val createJson = JSONObject(createBody)
 
@@ -477,7 +467,6 @@ class MainActivity : ThemedActivity(),
                     connect.launch(null)
                 }
             } catch (e: Exception) {
-                android.util.Log.e("CloudNode", "FATAL ERROR", e)
                 runOnUiThread {
                     binding.fab.isEnabled = true
                     snackbar("Ошибка: ${e.readableMessage}").show()
