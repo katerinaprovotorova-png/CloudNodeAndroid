@@ -80,11 +80,37 @@ class BaseService {
 
         val binder = Binder(this)
         var connectingJob: Job? = null
+        private val premiumSessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private var premiumSessionJob: Job? = null
 
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
             state = s
             DataStore.serviceState = s
+
+            if (s == State.Connected) {
+                premiumSessionJob?.cancel()
+                val prefs = SagerNet.application.getSharedPreferences("cloudnode_session", Context.MODE_PRIVATE)
+                if (prefs.getBoolean("premium_access_confirmed", false)) {
+                    premiumSessionJob = premiumSessionScope.launch {
+                        val startedAt = SystemClock.elapsedRealtime()
+                        val limitMs = 60L * 60L * 1000L
+                        while (isActive) {
+                            val remaining = limitMs - (SystemClock.elapsedRealtime() - startedAt)
+                            if (remaining <= 0L) break
+                            delay( minOf(remaining, 1_000L) )
+                        }
+                        if (state == State.Connected) {
+                            prefs.edit().putBoolean("premium_session_expired", true).apply()
+                            service.stopRunner(false, "Время Premium-сеанса завершено")
+                        }
+                    }
+                }
+            } else if (s == State.Stopping || s == State.Stopped) {
+                premiumSessionJob?.cancel()
+                premiumSessionJob = null
+            }
+
             binder.stateChanged(s, msg)
         }
     }
