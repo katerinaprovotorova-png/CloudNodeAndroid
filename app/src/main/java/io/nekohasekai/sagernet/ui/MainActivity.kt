@@ -12,6 +12,11 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.KeyEvent
 import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
 import androidx.coordinatorlayout.widget.CoordinatorLayout
@@ -116,11 +121,12 @@ class MainActivity : ThemedActivity(),
         if (savedInstanceState == null) {
             displayFragment(ConfigurationFragment())
         }
+        showCloudNodeHome()
         onBackPressedDispatcher.addCallback {
-            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
-                moveTaskToBack(true)
+            if (binding.fragmentHolder.visibility == View.VISIBLE) {
+                showCloudNodeHome()
             } else {
-                displayFragment(ConfigurationFragment())
+                moveTaskToBack(true)
             }
         }
 
@@ -556,10 +562,90 @@ class MainActivity : ThemedActivity(),
 
     @SuppressLint("CommitTransaction")
     fun displayFragment(fragment: ToolbarFragment) {
+        binding.fragmentHolder.visibility = View.VISIBLE
+        cloudNodeHomeView?.visibility = View.GONE
         binding.stats.allowShow = true
         binding.fab.show()
         supportFragmentManager.beginTransaction().replace(R.id.fragment_holder, fragment).commitAllowingStateLoss()
         binding.drawerLayout.closeDrawers()
+    }
+
+    private var cloudNodeHomeView: View? = null
+    private var cloudNodeHomeStatus: TextView? = null
+
+    private fun showCloudNodeHome() {
+        binding.fragmentHolder.visibility = View.GONE
+        if (cloudNodeHomeView == null) {
+            val density = resources.displayMetrics.density
+            fun dp(value: Int) = (value * density).toInt()
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding(dp(24), dp(44), dp(24), dp(24))
+                setBackgroundColor(android.graphics.Color.rgb(12, 19, 35))
+            }
+            root.addView(TextView(this).apply {
+                text = "CloudNode"
+                textSize = 32f
+                setTextColor(android.graphics.Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            root.addView(TextView(this).apply {
+                text = "Защищённое подключение в одно касание"
+                textSize = 15f
+                setTextColor(android.graphics.Color.LTGRAY)
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(28))
+            })
+            cloudNodeHomeStatus = TextView(this).apply {
+                text = "Статус: не подключено"
+                textSize = 18f
+                setTextColor(android.graphics.Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(24))
+            }
+            root.addView(cloudNodeHomeStatus)
+            val connectButton = Button(this).apply {
+                text = "Включить VPN"
+                isAllCaps = false
+                setOnClickListener { binding.fab.performClick() }
+            }
+            root.addView(connectButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply {
+                bottomMargin = dp(12)
+            })
+            val adButton = Button(this).apply {
+                text = "Получить бесплатный доступ — посмотреть рекламу"
+                isAllCaps = false
+                setOnClickListener { showRewardedAd { fetchAndConnectTrial() } }
+            }
+            root.addView(adButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply {
+                bottomMargin = dp(12)
+            })
+            val premiumButton = Button(this).apply {
+                text = "Купить Premium в Telegram"
+                isAllCaps = false
+                setOnClickListener { launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android") }
+            }
+            root.addView(premiumButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
+            root.addView(TextView(this).apply {
+                text = "Premium: до 60 минут непрерывного подключения за один сеанс."
+                textSize = 13f
+                setTextColor(android.graphics.Color.LTGRAY)
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(24), 0, 0)
+            })
+            cloudNodeHomeView = root
+            binding.coordinator.addView(root, 0, CoordinatorLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        cloudNodeHomeView?.visibility = View.VISIBLE
+        cloudNodeHomeView?.bringToFront()
+        binding.fab.bringToFront()
+        binding.fabProgress.bringToFront()
+        binding.stats.bringToFront()
+        binding.bannerAdView.bringToFront()
     }
 
     fun displayFragmentWithId(@IdRes id: Int): Boolean {
@@ -606,6 +692,13 @@ class MainActivity : ThemedActivity(),
         DataStore.serviceState = state
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
+        cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
+            "Статус: VPN подключён"
+        } else if (state == BaseService.State.Connecting) {
+            "Статус: подключение..."
+        } else {
+            "Статус: не подключено"
+        }
 
         if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
