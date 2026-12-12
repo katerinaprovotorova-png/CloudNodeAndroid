@@ -1,101 +1,40 @@
-# NekoBox for Android
+# CloudNode for Android
 
-[![API](https://img.shields.io/badge/API-21%2B-brightgreen.svg?style=flat)](https://android-arsenal.com/api?level=21)
-[![Releases](https://img.shields.io/github/v/release/MatsuriDayo/NekoBoxForAndroid)](https://github.com/MatsuriDayo/NekoBoxForAndroid/releases)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-orange.svg)](https://www.gnu.org/licenses/gpl-3.0)
+CloudNode is an Android VPN client for connecting to the CloudNode service.
 
-sing-box / universal proxy toolchain for Android.
+## How it works
 
-一款使用 sing-box 的 Android 通用代理软件.
+- Start or stop the VPN connection with the main connection button.
+- Temporary access is granted only after a rewarded advertisement is successfully completed.
+- Temporary access limits are enforced by the CloudNode service.
+- Premium access is purchased in the official CloudNode Telegram bot; the Android app opens the bot instead of processing payments itself.
+- Connection status and traffic information are shown in the app.
 
-## 下载 / Downloads
+## Project and source code
 
-[![GitHub All Releases](https://img.shields.io/github/downloads/Matsuridayo/NekoBoxForAndroid/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+This repository contains the Android application source code and its build workflows.
 
-[GitHub Releases 下载](https://github.com/Matsuridayo/NekoBoxForAndroid/releases)
+CloudNode uses and adapts open-source software. The application includes code derived from **NekoBox for Android** and related projects. Their names and copyrights are retained here only for accurate source attribution and license compliance; the Android product is branded as CloudNode.
 
-**Google Play 版本自 2024 年 5 月起已被第三方控制，为非开源版本，请不要下载。**
+## Open-source licenses and acknowledgements
 
-**The Google Play version has been controlled by a third party since May 2024 and is a non-open
-source version. Please do not download it.**
+The main project license is **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE) for the complete license text and original copyright notice.
 
-## 更新日志 & Telegram 发布频道 / Changelog & Telegram Channel
+Important upstream projects and components:
 
-https://t.me/Matsuridayo
+- [NekoBox for Android](https://github.com/MatsuriDayo/NekoBoxForAndroid) — upstream Android application code.
+- [SagerNet](https://github.com/SagerNet) — Android networking and VPN components.
+- [sing-box](https://github.com/SagerNet/sing-box) — proxy and networking core.
+- [Yacd-meta](https://github.com/MetaCubeX/Yacd-meta) — web dashboard component.
 
-## 项目主页 & 文档 / Homepage & Documents
+Third-party libraries and native components may have their own licenses. Their license notices are included with the corresponding source or in the application's open-source license information.
 
-https://matsuridayo.github.io
+## Build
 
-## 支持的代理协议 / Supported Proxy Protocols
+The Android project is built with Gradle and GitHub Actions. The CloudNode release workflow produces an Android APK. Release signing must use a persistent CloudNode-owned signing key; the upstream project's keystore must not be reused.
 
-* SOCKS (4/4a/5)
-* HTTP(S)
-* SSH
-* Shadowsocks
-* VMess
-* Trojan
-* VLESS
-* AnyTLS
-* ShadowTLS
-* TUIC
-* Hysteria 1/2
-* WireGuard
-* Trojan-Go (trojan-go-plugin)
-* NaïveProxy (naive-plugin)
-* Mieru (mieru-plugin)
+## Service
 
-请到[这里](https://matsuridayo.github.io/nb4a-plugin/)下载插件以获得完整的代理支持.
+- Website: [cloudnodes.ru](https://cloudnodes.ru)
+- Premium access and support: [CloudNode Telegram bot](https://t.me/CloudNodeBot)
 
-Please visit [here](https://matsuridayo.github.io/nb4a-plugin/) to download plugins for full proxy
-supports.
-
-## 支持的订阅格式 / Supported Subscription Format
-
-* 一些广泛使用的格式 (如 Shadowsocks, ClashMeta 和 v2rayN)
-* sing-box 出站
-
-仅支持解析出站，即节点。分流规则等信息会被忽略。
-
-* Some widely used formats (like Shadowsocks, ClashMeta and v2rayN)
-* sing-box outbound
-
-Only resolving outbound, i.e. nodes, is supported. Information such as diversion rules are ignored.
-
-## 捐助 / Donate
-
-<details>
-
-如果这个项目对您有帮助, 可以通过捐赠的方式帮助我们维持这个项目.
-
-捐赠满等额 50 USD 可以在「[捐赠榜](https://mtrdnt.pages.dev/donation_list)」显示头像, 如果您未被添加到这里,
-欢迎联系我们补充.
-
-Donations of 50 USD or more can display your avatar on
-the [Donation List](https://mtrdnt.pages.dev/donation_list). If you are not added here, please
-contact us to add it.
-
-USDT TRC20
-
-`TRhnA7SXE5Sap5gSG3ijxRmdYFiD4KRhPs`
-
-XMR
-
-`49bwESYQjoRL3xmvTcjZKHEKaiGywjLYVQJMUv79bXonGiyDCs8AzE3KiGW2ytTybBCpWJUvov8SjZZEGg66a4e59GXa6k5`
-
-</details>
-
-## Credits
-
-Core:
-
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
-
-Android GUI:
-
-- [shadowsocks/shadowsocks-android](https://github.com/shadowsocks/shadowsocks-android)
-- [SagerNet/SagerNet](https://github.com/SagerNet/SagerNet)
-
-Web Dashboard:
-
-- [Yacd-meta](https://github.com/MetaCubeX/Yacd-meta)
