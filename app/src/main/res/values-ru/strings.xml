@@ -500,4 +500,5 @@
     <string name="cloudnode_package_title">Ваш доступ</string>
     <string name="cloudnode_time_remaining">Осталось времени</string>
     <string name="cloudnode_traffic_used">Использовано трафика</string>
+    <string name="cloudnode_nav_subtitle">Защищённое подключение без лишних настроек</string>
 </resources>
