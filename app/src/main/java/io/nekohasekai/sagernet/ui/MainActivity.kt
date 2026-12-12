@@ -719,9 +719,13 @@ class MainActivity : ThemedActivity(),
         } else {
             sessionTimerJob?.cancel()
             sessionTimerJob = null
-            premiumSessionPrefs.edit()
-                .remove("premium_session_started_elapsed")
-                .apply()
+            // Idle is a temporary UI state during Activity/service reconnection.
+            // Keep the timestamp until the service confirms Stopping or Stopped.
+            if (state != BaseService.State.Idle) {
+                premiumSessionPrefs.edit()
+                    .remove("premium_session_started_elapsed")
+                    .apply()
+            }
         }
 
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
