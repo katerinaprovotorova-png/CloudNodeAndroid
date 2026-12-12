@@ -155,7 +155,7 @@ class MainActivity : ThemedActivity(),
             if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
                 moveTaskToBack(true)
             } else {
-                displayFragmentWithId(R.id.nav_configuration)
+                displayFragment(ConfigurationFragment())
             }
         }
 
@@ -662,7 +662,7 @@ class MainActivity : ThemedActivity(),
         val targetId = DataStore.selectedGroupForImport()
         ProfileManager.createProfile(targetId, profile)
         runOnUiThread {
-            displayFragmentWithId(R.id.nav_configuration)
+            displayFragment(ConfigurationFragment())
             snackbar(resources.getQuantityString(R.plurals.added, 1, 1)).show()
         }
     }
