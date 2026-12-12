@@ -14,33 +14,21 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-
       - name: Install Golang
         uses: actions/setup-go@v5
         with:
           go-version: '1.22'
-
       - name: Native Build (Force Rebuild)
         run: |
           chmod +x run
           echo "Building libcore from scratch..."
           ./run lib core
-
       - name: Verify and Upload libcore.aar
         run: |
-          echo "=== Checking app/libs directory ==="
           mkdir -p app/libs
           ls -la app/libs/
-          if [ -f "app/libs/libcore.aar" ]; then
-            echo "SUCCESS: libcore.aar was created!"
-            ls -lh app/libs/libcore.aar
-          else
-            echo "ERROR: libcore.aar was NOT created!"
-            echo "Listing root directory to debug:"
-            ls -la
-            exit 1
-          fi
-
+          test -s app/libs/libcore.aar || { echo "ERROR: libcore.aar missing or empty"; exit 1; }
+          ls -lh app/libs/libcore.aar
       - name: Upload libcore.aar artifact
         uses: actions/upload-artifact@v4
         with:
@@ -50,53 +38,39 @@ jobs:
   build:
     name: Build and Sign CloudNode APK
     runs-on: ubuntu-latest
-    needs:
-      - libcore
+    needs: [libcore]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: recursive
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-
       - name: Setup Android SDK & Build Tools
         uses: android-actions/setup-android@v3
         with:
           packages: 'build-tools;34.0.0'
-
       - name: Set Android SDK Environment
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
           echo "$ANDROID_HOME/build-tools/34.0.0" >> $GITHUB_PATH
-
       - name: Download libcore.aar from LibCore job
         uses: actions/download-artifact@v4
         with:
           name: libcore-aar
           path: app/libs/
-
       - name: Verify libcore.aar is present
         run: |
-          echo "=== Verifying libcore.aar in build job ==="
-          ls -la app/libs/
-          if [ -f "app/libs/libcore.aar" ]; then
-            echo "libcore.aar is ready for Gradle!"
-          else
-            echo "ERROR: libcore.aar is missing!"
-            exit 1
-          fi
-
+          test -s app/libs/libcore.aar || { echo "ERROR: libcore.aar missing or empty"; exit 1; }
+          ls -lh app/libs/libcore.aar
       - name: Clean Build
         run: |
           chmod +x gradlew
           ./gradlew clean
-
       - name: Build OSS Release APK
         env:
           BUILD_PLUGIN: none
@@ -105,7 +79,6 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./run init action gradle
           ./gradlew app:assembleOssRelease --no-daemon
-
       - name: Sign APK with permanent CloudNode key
         env:
           CLOUDNODE_KEYSTORE_BASE64: ${{ secrets.CLOUDNODE_KEYSTORE_BASE64 }}
@@ -114,6 +87,7 @@ jobs:
           CLOUDNODE_KEY_ALIAS: ${{ secrets.CLOUDNODE_KEY_ALIAS }}
         run: |
           set -euo pipefail
+          trap 'rm -f cloudnode-release.jks' EXIT
 
           : "${CLOUDNODE_KEYSTORE_BASE64:?Missing CLOUDNODE_KEYSTORE_BASE64 secret}"
           : "${CLOUDNODE_KEYSTORE_PASSWORD:?Missing CLOUDNODE_KEYSTORE_PASSWORD secret}"
@@ -122,34 +96,27 @@ jobs:
 
           printf '%s' "$CLOUDNODE_KEYSTORE_BASE64" | base64 --decode > cloudnode-release.jks
           chmod 600 cloudnode-release.jks
-
-          keytool -list -keystore cloudnode-release.jks \
-            -storepass:env CLOUDNODE_KEYSTORE_PASSWORD \
-            -alias "$CLOUDNODE_KEY_ALIAS" >/dev/null
+          test -s cloudnode-release.jks || { echo "ERROR: decoded keystore is empty"; exit 1; }
+          echo "Keystore file decoded successfully ($(wc -c < cloudnode-release.jks) bytes)."
 
           APK="app/build/outputs/apk/oss/release/app-oss-release.apk"
-          if [ ! -f "$APK" ]; then
-            APK=$(find app/build/outputs/apk/oss/release -name "*arm64-v8a*.apk" -print -quit)
+          if [ ! -s "$APK" ]; then
+            APK=$(find app/build/outputs/apk/oss/release -type f -name '*.apk' -print -quit)
           fi
-
-          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-            echo "ERROR: APK not found!"
+          if [ -z "${APK:-}" ] || [ ! -s "$APK" ]; then
+            echo "ERROR: APK not found in app/build/outputs/apk/oss/release"
+            find app/build/outputs/apk -maxdepth 5 -type f -name '*.apk' -print || true
             exit 1
           fi
 
-          echo "Signing APK with the permanent CloudNode release key"
-          apksigner sign --ks cloudnode-release.jks \
-            --ks-key-alias "$CLOUDNODE_KEY_ALIAS" \
-            --ks-pass env:CLOUDNODE_KEYSTORE_PASSWORD \
-            --key-pass env:CLOUDNODE_KEY_PASSWORD \
-            --min-sdk-version 21 \
-            "$APK"
+          echo "Signing APK with permanent CloudNode key..."
+          apksigner sign --ks cloudnode-release.jks             --ks-key-alias "$CLOUDNODE_KEY_ALIAS"             --ks-pass env:CLOUDNODE_KEYSTORE_PASSWORD             --key-pass env:CLOUDNODE_KEY_PASSWORD             --min-sdk-version 21             "$APK"
 
+          echo "Verifying APK signature..."
           apksigner verify --verbose --print-certs "$APK"
 
-          mv "$APK" "CloudNode-Release.apk"
-          rm -f cloudnode-release.jks
-
+          mv "$APK" CloudNode-Release.apk
+          test -s CloudNode-Release.apk
       - name: Upload CloudNode APK
         uses: actions/upload-artifact@v4
         with:
