@@ -88,20 +88,31 @@ class BaseService {
             state = s
             DataStore.serviceState = s
 
+            val prefs = SagerNet.application.getSharedPreferences("cloudnode_session", Context.MODE_PRIVATE)
             if (s == State.Connected) {
                 premiumSessionJob?.cancel()
-                val prefs = SagerNet.application.getSharedPreferences("cloudnode_session", Context.MODE_PRIVATE)
                 if (prefs.getBoolean("premium_access_confirmed", false)) {
+                    val limitMs = 60L * 60L * 1000L
+                    val now = System.currentTimeMillis()
+                    val savedExpiry = prefs.getLong("premium_session_expires_at", 0L)
+                    val expiresAt = if (savedExpiry > 0L) {
+                        savedExpiry
+                    } else {
+                        (now + limitMs).also {
+                            prefs.edit().putLong("premium_session_expires_at", it).apply()
+                        }
+                    }
                     premiumSessionJob = premiumSessionScope.launch {
-                        val startedAt = SystemClock.elapsedRealtime()
-                        val limitMs = 60L * 60L * 1000L
                         while (isActive) {
-                            val remaining = limitMs - (SystemClock.elapsedRealtime() - startedAt)
+                            val remaining = expiresAt - System.currentTimeMillis()
                             if (remaining <= 0L) break
-                            delay( minOf(remaining, 1_000L) )
+                            delay(minOf(remaining, 1_000L))
                         }
                         if (state == State.Connected) {
-                            prefs.edit().putBoolean("premium_session_expired", true).apply()
+                            prefs.edit()
+                                .putBoolean("premium_session_expired", true)
+                                .remove("premium_session_expires_at")
+                                .apply()
                             service.stopRunner(false, "Время Premium-сеанса завершено")
                         }
                     }
@@ -109,6 +120,9 @@ class BaseService {
             } else if (s == State.Stopping || s == State.Stopped) {
                 premiumSessionJob?.cancel()
                 premiumSessionJob = null
+                if (s == State.Stopped) {
+                    prefs.edit().remove("premium_session_expires_at").apply()
+                }
             }
 
             binder.stateChanged(s, msg)
