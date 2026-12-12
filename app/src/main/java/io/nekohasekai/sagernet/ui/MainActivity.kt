@@ -86,6 +86,7 @@ class MainActivity : ThemedActivity(),
     lateinit var navigation: NavigationView
 
     private var sessionTimerJob: Job? = null
+    private val premiumSessionPrefs by lazy { getSharedPreferences("cloudnode_session", MODE_PRIVATE) }
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
 
@@ -507,9 +508,19 @@ class MainActivity : ThemedActivity(),
     // Локальное ограничение для Premium — только дополнительная защита интерфейса.
     // Бесплатный доступ ограничивается сервером: 30 минут / 250 МБ.
     private fun startPremiumSessionTimer() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val sessionStartedAt = premiumSessionPrefs.getLong("premium_session_started_elapsed", 0L)
+            .takeIf { it > 0L }
+            ?: now.also {
+                premiumSessionPrefs.edit()
+                    .putLong("premium_session_started_elapsed", it)
+                    .apply()
+            }
+        val remainingMs = (60 * 60 * 1000L - (now - sessionStartedAt)).coerceAtLeast(0L)
+
         if (sessionTimerJob?.isActive == true) return
         sessionTimerJob = lifecycleScope.launch {
-            delay(60 * 60 * 1000L)
+            delay(remainingMs)
             if (DataStore.serviceState.canStop) {
                 SagerNet.stopService()
                 showPremiumSessionLimitDialog()
@@ -708,6 +719,9 @@ class MainActivity : ThemedActivity(),
         } else {
             sessionTimerJob?.cancel()
             sessionTimerJob = null
+            premiumSessionPrefs.edit()
+                .remove("premium_session_started_elapsed")
+                .apply()
         }
 
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
