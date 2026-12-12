@@ -744,8 +744,8 @@ class MainActivity : ThemedActivity(),
 
     private fun showCloudNodeStats() {
         val message = getString(R.string.cloudnode_connection_status) + ": " + binding.status.text +
-            "\\n\\n" + getString(R.string.cloudnode_upload) + ": " + binding.tx.text +
-            "\\n" + getString(R.string.cloudnode_download) + ": " + binding.rx.text
+            "\n\n" + getString(R.string.cloudnode_upload) + ": " + binding.tx.text +
+            "\n" + getString(R.string.cloudnode_download) + ": " + binding.rx.text
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.cloudnode_statistics)
             .setMessage(message)
