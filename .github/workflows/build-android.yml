@@ -49,6 +49,9 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+      - name: Cache Gradle dependencies
+        uses: actions/setup-gradle@v4
+
       - name: Setup Android SDK & Build Tools
         uses: android-actions/setup-android@v3
         with:
@@ -67,10 +70,22 @@ jobs:
         run: |
           test -s app/libs/libcore.aar || { echo "ERROR: libcore.aar missing or empty"; exit 1; }
           ls -lh app/libs/libcore.aar
-      - name: Clean Build
+      - name: Clean Build (retry transient repository errors)
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew clean
+          for attempt in 1 2 3 4; do
+            if ./gradlew clean --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "ERROR: Gradle clean failed after 4 attempts. See the dependency-resolution error above."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Gradle clean failed (possibly Maven Central rate limiting). Retrying in ${delay}s..."
+            sleep "$delay"
+          done
       - name: Build OSS Release APK
         env:
           BUILD_PLUGIN: none
@@ -78,7 +93,18 @@ jobs:
           chmod +x run
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./run init action gradle
-          ./gradlew app:assembleOssRelease --no-daemon
+          for attempt in 1 2 3 4; do
+            if ./gradlew app:assembleOssRelease --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "ERROR: APK build failed after 4 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Gradle build failed (possibly Maven Central rate limiting). Retrying in ${delay}s..."
+            sleep "$delay"
+          done
       - name: Sign APK with permanent CloudNode key
         env:
           CLOUDNODE_KEYSTORE_BASE64: ${{ secrets.CLOUDNODE_KEYSTORE_BASE64 }}
