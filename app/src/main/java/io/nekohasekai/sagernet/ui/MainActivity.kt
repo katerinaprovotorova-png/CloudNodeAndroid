@@ -239,63 +239,6 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    // ================= СОЗДАНИЕ МОСТА И ОТКРЫТИЕ БОТА =================
-    private fun createBridgeAndOpenBot() {
-        snackbar("Создаём временный доступ...").show()
-        binding.fab.isEnabled = false
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                val username = "bridge_$deviceId"
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
-
-                val req = Request.Builder()
-                    .url("$API_BASE_URL/create_bridge")
-                    .header("X-API-Key", API_KEY)
-                    .post("""{"username":"$username"}""".toRequestBody("application/json".toMediaType()))
-                    .build()
-
-                val resp = client.newCall(req).execute()
-                val json = JSONObject(resp.body?.string() ?: throw Exception("Пустой ответ"))
-
-                if (!json.optBoolean("success", false)) {
-                    throw Exception("Не удалось создать временный доступ")
-                }
-
-                val link = json.optString("direct_link", null)
-                if (link.isNullOrEmpty()) {
-                    throw Exception("Сервер не вернул ссылку")
-                }
-
-                val beans = parseProxies(link)
-                if (beans.isEmpty()) throw Exception("Не удалось распарсить ссылку")
-                val bean = beans.first()
-                val targetGroupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
-                GroupManager.clearGroup(targetGroupId)
-                val entity = ProfileManager.createProfile(targetGroupId, bean)
-                DataStore.selectedGroup = targetGroupId
-                DataStore.selectedProxy = entity.id
-                DataStore.currentProfile = entity.id
-
-                runOnUiThread {
-                    binding.fab.isEnabled = true
-                    snackbar("✅ Временный доступ активирован! Открываем бота...").show()
-                    launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android_$deviceId")
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    binding.fab.isEnabled = true
-                    snackbar("Ошибка: ${e.readableMessage}").show()
-                    launchCustomTab("https://t.me/CloudNodeBot?start=from_app")
-                }
-            }
-        }
-    }
-
     // ================= РЕКЛАМА =================
 
     private fun loadRewardedAd() {
@@ -349,35 +292,6 @@ class MainActivity : ThemedActivity(),
             }
         })
         ad.show(this)
-    }
-
-    // ================= УДАЛЕНИЕ ПОЛЬЗОВАТЕЛЯ ПРИ ОТКЛЮЧЕНИИ =================
-
-    private fun deleteUserFromServer(afterDelete: () -> Unit) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                val username = "android_$deviceId"
-                val client = OkHttpClient.Builder().connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build()
-                val deleteReq = Request.Builder()
-                    .url("$API_BASE_URL/delete_user?username=$username")
-                    .header("X-API-Key", API_KEY)
-                    .delete()
-                    .build()
-
-                client.newCall(deleteReq).enqueue(object : okhttp3.Callback {
-                    override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
-                        runOnUiThread { afterDelete() }
-                    }
-                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                        response.close()
-                        runOnUiThread { afterDelete() }
-                    }
-                })
-            } catch (e: Exception) {
-                runOnUiThread { afterDelete() }
-            }
-        }
     }
 
     // ================= ПОЛУЧЕНИЕ КОНФИГУРАЦИИ С ЛОГИРОВАНИЕМ =================
