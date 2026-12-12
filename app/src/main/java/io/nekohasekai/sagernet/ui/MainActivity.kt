@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
@@ -578,65 +579,115 @@ class MainActivity : ThemedActivity(),
         if (cloudNodeHomeView == null) {
             val density = resources.displayMetrics.density
             fun dp(value: Int) = (value * density).toInt()
-            val root = LinearLayout(this).apply {
+            val navy = android.graphics.Color.rgb(10, 17, 32)
+            val panel = android.graphics.Color.rgb(20, 31, 52)
+            val white = android.graphics.Color.WHITE
+            val muted = android.graphics.Color.rgb(177, 190, 210)
+            val accent = android.graphics.Color.rgb(83, 156, 255)
+
+            fun rounded(color: Int, radius: Int = 20): android.graphics.drawable.GradientDrawable =
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(color)
+                    cornerRadius = dp(radius).toFloat()
+                }
+            fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
+                TextView(this).apply {
+                    text = value
+                    textSize = size
+                    setTextColor(color)
+                    if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+            fun actionButton(value: String, onClick: () -> Unit, primary: Boolean = false) =
+                Button(this).apply {
+                    text = value
+                    isAllCaps = false
+                    textSize = 15f
+                    setTextColor(if (primary) white else android.graphics.Color.rgb(220, 232, 248))
+                    background = rounded(if (primary) accent else android.graphics.Color.rgb(37, 53, 77), 14)
+                    setOnClickListener { onClick() }
+                    stateListAnimator = null
+                }
+
+            val page = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                setPadding(dp(24), dp(44), dp(24), dp(24))
-                setBackgroundColor(android.graphics.Color.rgb(12, 19, 35))
+                setPadding(dp(20), dp(28), dp(20), dp(32))
+                setBackgroundColor(navy)
             }
-            root.addView(TextView(this).apply {
-                text = "CloudNode"
-                textSize = 32f
-                setTextColor(android.graphics.Color.WHITE)
-                gravity = android.view.Gravity.CENTER
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            root.addView(TextView(this).apply {
-                text = "Защищённое подключение в одно касание"
-                textSize = 15f
-                setTextColor(android.graphics.Color.LTGRAY)
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(8), 0, dp(28))
+            page.addView(label("CloudNode", 30f, white, true))
+            page.addView(label("Интернет без лишних сложностей", 15f, muted).apply {
+                setPadding(0, dp(4), 0, dp(22))
             })
-            cloudNodeHomeStatus = TextView(this).apply {
-                text = "Статус: не подключено"
-                textSize = 18f
-                setTextColor(android.graphics.Color.WHITE)
+
+            val statusCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(18), dp(18), dp(18))
+                background = rounded(panel)
+            }
+            statusCard.addView(label("СОСТОЯНИЕ ПОДКЛЮЧЕНИЯ", 11f, muted, true))
+            cloudNodeHomeStatus = label("●  VPN не подключён", 19f, white, true).apply {
+                setPadding(0, dp(10), 0, 0)
+            }
+            statusCard.addView(cloudNodeHomeStatus)
+            page.addView(statusCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(18) })
+
+            page.addView(actionButton("Включить VPN", { binding.fab.performClick() }, true),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply {
+                    bottomMargin = dp(12)
+                })
+
+            val freeCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(16), dp(18), dp(16))
+                background = rounded(panel)
+            }
+            freeCard.addView(label("БЕСПЛАТНЫЙ ДОСТУП", 11f, accent, true))
+            freeCard.addView(label("Посмотрите короткую рекламу — и подключайтесь.",
+                15f, white).apply { setPadding(0, dp(8), 0, dp(12)) })
+            freeCard.addView(actionButton("Получить доступ", {
+                showRewardedAd { fetchAndConnectTrial() }
+            }))
+            page.addView(freeCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) })
+
+            val premiumCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(16), dp(18), dp(16))
+                background = rounded(panel)
+            }
+            premiumCard.addView(label("CLOUDNODE PREMIUM", 11f, accent, true))
+            premiumCard.addView(label("Без рекламы. До 60 минут непрерывного VPN-сеанса.",
+                15f, white).apply { setPadding(0, dp(8), 0, dp(12)) })
+            premiumCard.addView(actionButton("Открыть Premium в Telegram", {
+                launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android")
+            }))
+            page.addView(premiumCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) })
+
+            val donateButton = actionButton("Поддержать проект", {
+                launchCustomTab("https://yoomoney.ru/to/4100119515794399")
+            })
+            page.addView(donateButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+            ))
+            page.addView(label("Подписка и остаток трафика сохраняются после завершения 60-минутного сеанса.",
+                12f, muted).apply {
                 gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(12), 0, dp(24))
-            }
-            root.addView(cloudNodeHomeStatus)
-            val connectButton = Button(this).apply {
-                text = "Включить VPN"
-                isAllCaps = false
-                setOnClickListener { binding.fab.performClick() }
-            }
-            root.addView(connectButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply {
-                bottomMargin = dp(12)
+                setPadding(dp(8), dp(16), dp(8), 0)
             })
-            val adButton = Button(this).apply {
-                text = "Получить бесплатный доступ — посмотреть рекламу"
-                isAllCaps = false
-                setOnClickListener { showRewardedAd { fetchAndConnectTrial() } }
+
+            val scroll = ScrollView(this).apply {
+                isFillViewport = true
+                clipToPadding = false
+                addView(page, ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
             }
-            root.addView(adButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply {
-                bottomMargin = dp(12)
-            })
-            val premiumButton = Button(this).apply {
-                text = "Купить Premium в Telegram"
-                isAllCaps = false
-                setOnClickListener { launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android") }
-            }
-            root.addView(premiumButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
-            root.addView(TextView(this).apply {
-                text = "Premium: до 60 минут непрерывного подключения за один сеанс."
-                textSize = 13f
-                setTextColor(android.graphics.Color.LTGRAY)
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(24), 0, 0)
-            })
-            cloudNodeHomeView = root
-            binding.coordinator.addView(root, 0, CoordinatorLayout.LayoutParams(
+            cloudNodeHomeView = scroll
+            binding.coordinator.addView(scroll, 0, CoordinatorLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
         }
