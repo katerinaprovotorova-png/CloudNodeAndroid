@@ -50,8 +50,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
       - name: Cache Gradle dependencies
-        uses: actions/setup-gradle@v4
-
+        uses: gradle/actions/setup-gradle@v4
       - name: Setup Android SDK & Build Tools
         uses: android-actions/setup-android@v3
         with:
@@ -136,7 +135,12 @@ jobs:
           fi
 
           echo "Signing APK with permanent CloudNode key..."
-          apksigner sign --ks cloudnode-release.jks             --ks-key-alias "$CLOUDNODE_KEY_ALIAS"             --ks-pass env:CLOUDNODE_KEYSTORE_PASSWORD             --key-pass env:CLOUDNODE_KEY_PASSWORD             --min-sdk-version 21             "$APK"
+          apksigner sign --ks cloudnode-release.jks \
+            --ks-key-alias "$CLOUDNODE_KEY_ALIAS" \
+            --ks-pass env:CLOUDNODE_KEYSTORE_PASSWORD \
+            --key-pass env:CLOUDNODE_KEY_PASSWORD \
+            --min-sdk-version 21 \
+            "$APK"
 
           echo "Verifying APK signature..."
           apksigner verify --verbose --print-certs "$APK"
