@@ -489,4 +489,11 @@
 <string name="ws_path">Путь к WebSocket</string>
 <string name="xtls_flow">Flow (подпротокол VLESS)</string>
 <string name="yes">Да</string>
+    <string name="cloudnode_connect">Подключить VPN</string>
+    <string name="cloudnode_watch_ad">Посмотреть рекламу</string>
+    <string name="cloudnode_buy_premium">Купить Premium</string>
+    <string name="cloudnode_statistics">Статистика</string>
+    <string name="cloudnode_connection_status">Состояние подключения</string>
+    <string name="cloudnode_upload">Отправлено</string>
+    <string name="cloudnode_download">Получено</string>
 </resources>
