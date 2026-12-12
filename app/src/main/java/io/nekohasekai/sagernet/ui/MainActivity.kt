@@ -481,38 +481,38 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    // ================= ТАЙМЕР 1 ЧАС + РЕКЛАМА =================
+    // ================= PREMIUM: ЛИМИТ ОДНОЙ VPN-СЕССИИ =================
 
-    private fun showSessionLimitDialog() {
+    private fun showPremiumSessionLimitDialog() {
+        if (isFinishing || isDestroyed) return
         MaterialAlertDialogBuilder(this)
-            .setTitle("⏱ Бесплатный час истек")
-            .setMessage("Чтобы продолжить пользоваться VPN:\n\n🎬 Посмотри рекламу — получи ещё 1 час бесплатно\n\n💳 Или купи подписку от 99 ₽/мес в нашем Telegram-боте")
-            .setPositiveButton("🎬 Посмотреть рекламу (+1 час)") { _, _ ->
-                showRewardedAd {
-                    startSessionTimer()
-                    connect.launch(null)
-                    snackbar("✅ Время продлено! Подключаем...").show()
+            .setTitle("Время подключения завершено")
+            .setMessage("Один непрерывный сеанс Premium ограничен 60 минутами. Подписка и оставшийся трафик сохранены — можно подключиться снова.")
+            .setPositiveButton("Подключить снова") { _, _ ->
+                checkPaidStatus { isPaid ->
+                    runOnUiThread {
+                        if (isPaid && !DataStore.serviceState.canStop) {
+                            connect.launch(null)
+                        } else if (!isPaid) {
+                            snackbar("Не удалось подтвердить Premium. Проверьте подписку и подключение к интернету.").show()
+                        }
+                    }
                 }
             }
-            .setNeutralButton("💳 Купить подписку") { _, _ ->
-                showRewardedAd {
-                    createBridgeAndOpenBot()
-                }
-            }
-            .setNegativeButton("Отключиться") { _, _ ->
-                SagerNet.stopService()
-            }
-            .setCancelable(false)
+            .setNegativeButton("Позже", null)
+            .setCancelable(true)
             .show()
     }
 
-    private fun startSessionTimer() {
-        sessionTimerJob?.cancel()
-        sessionTimerJob = MainScope().launch {
+    // Локальное ограничение для Premium — только дополнительная защита интерфейса.
+    // Бесплатный доступ ограничивается сервером: 30 минут / 250 МБ.
+    private fun startPremiumSessionTimer() {
+        if (sessionTimerJob?.isActive == true) return
+        sessionTimerJob = lifecycleScope.launch {
             delay(60 * 60 * 1000L)
             if (DataStore.serviceState.canStop) {
                 SagerNet.stopService()
-                showSessionLimitDialog()
+                showPremiumSessionLimitDialog()
             }
         }
     }
@@ -699,12 +699,15 @@ class MainActivity : ThemedActivity(),
 
         if (state == BaseService.State.Connected) {
             checkPaidStatus { isPaid ->
-                if (!isPaid) {
-                    startSessionTimer()
+                runOnUiThread {
+                    if (DataStore.serviceState == BaseService.State.Connected && isPaid) {
+                        startPremiumSessionTimer()
+                    }
                 }
             }
         } else {
             sessionTimerJob?.cancel()
+            sessionTimerJob = null
         }
 
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
