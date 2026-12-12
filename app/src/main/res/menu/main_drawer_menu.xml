@@ -1,56 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-
     <group android:checkableBehavior="single">
         <item
-            android:id="@+id/nav_configuration"
-            android:icon="@drawable/ic_action_description"
-            android:title="@string/menu_configuration" />
-
+            android:id="@+id/nav_connect"
+            android:icon="@drawable/ic_service_idle"
+            android:title="@string/cloudnode_connect" />
         <item
-            android:id="@+id/nav_group"
-            android:icon="@drawable/ic_baseline_view_list_24"
-            android:title="@string/menu_group" />
-
+            android:id="@+id/nav_watch_ad"
+            android:icon="@drawable/ic_baseline_ondemand_video_24"
+            android:title="@string/cloudnode_watch_ad" />
         <item
-            android:id="@+id/nav_route"
-            android:icon="@drawable/ic_maps_directions"
-            android:title="@string/menu_route" />
-
+            android:id="@+id/nav_buy_premium"
+            android:icon="@drawable/ic_baseline_stars_24"
+            android:title="@string/cloudnode_buy_premium" />
+        <item
+            android:id="@+id/nav_stats"
+            android:icon="@drawable/ic_baseline_transform_24"
+            android:title="@string/cloudnode_statistics" />
         <item
             android:id="@+id/nav_settings"
             android:icon="@drawable/ic_action_settings"
             android:title="@string/settings" />
     </group>
-
-    <group
-        android:id="@+id/misc"
-        android:checkableBehavior="single">
-        <item
-            android:id="@+id/nav_logcat"
-            android:icon="@drawable/ic_baseline_bug_report_24"
-            android:title="@string/menu_log" />
-        <item
-            android:id="@+id/nav_traffic"
-            android:icon="@drawable/ic_baseline_transform_24"
-            android:title="@string/menu_dashboard" />
-        <item
-            android:id="@+id/nav_tools"
-            android:icon="@drawable/baseline_construction_24"
-            android:title="@string/menu_tools" />
-    </group>
-
-    <group
-        android:id="@+id/about"
-        android:checkableBehavior="single">
-        <item
-            android:id="@+id/nav_donate"
-            android:icon="@drawable/ic_baseline_card_giftcard_24"
-            android:title="Пожертвовать" />
-        <item
-            android:id="@+id/nav_about"
-            android:icon="@drawable/ic_baseline_info_24"
-            android:title="@string/menu_about" />
-    </group>
-
 </menu>
