@@ -665,6 +665,11 @@ class MainActivity : ThemedActivity(),
                 launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android")
                 return true
             }
+            R.id.nav_donate -> {
+                binding.drawerLayout.closeDrawers()
+                launchCustomTab("https://yoomoney.ru/to/4100119515794399")
+                return true
+            }
             R.id.nav_stats -> {
                 binding.drawerLayout.closeDrawers()
                 showCloudNodeStats()
