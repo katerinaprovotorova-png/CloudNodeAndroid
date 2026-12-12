@@ -79,41 +79,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-private object PremiumSessionTimer {
-    private const val PREFS = "cloudnode_session"
-    private const val STARTED_AT = "premium_session_started_elapsed"
-    private const val EXPIRED = "premium_session_expired"
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var job: Job? = null
-
-    fun start(startedAt: Long) {
-        if (job?.isActive == true) return
-        val remainingMs = (60 * 60 * 1000L - (android.os.SystemClock.elapsedRealtime() - startedAt))
-            .coerceAtLeast(0L)
-        job = scope.launch {
-            delay(remainingMs)
-            if (DataStore.serviceState.canStop) {
-                SagerNet.application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-                    .edit().putBoolean(EXPIRED, true).apply()
-                SagerNet.stopService()
-            }
-            job = null
-        }
-    }
-
-    fun cancel() {
-        job?.cancel()
-        job = null
-    }
-
-    fun consumeExpiredFlag(): Boolean {
-        val prefs = SagerNet.application.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-        val expired = prefs.getBoolean(EXPIRED, false)
-        if (expired) prefs.edit().remove(EXPIRED).apply()
-        return expired
-    }
-}
-
 class MainActivity : ThemedActivity(),
     SagerConnection.Callback,
     OnPreferenceDataStoreChangeListener,
@@ -262,12 +227,16 @@ class MainActivity : ThemedActivity(),
 
                 if (resp.isSuccessful) {
                     val json = JSONObject(body)
-                    onResult(json.optBoolean("is_paid", false))
+                    val isPaid = json.optBoolean("is_paid", false)
+                    premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", isPaid).apply()
+                    onResult(isPaid)
                 } else {
+                    premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
                     android.util.Log.e("CloudNode", "CHECK_PAID HTTP ERROR: ${resp.code}")
                     onResult(false)
                 }
             } catch (e: Exception) {
+                premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
                 android.util.Log.e("CloudNode", "CHECK_PAID EXCEPTION", e)
                 onResult(false)
             }
@@ -540,22 +509,6 @@ class MainActivity : ThemedActivity(),
             .show()
     }
 
-    // Локальное ограничение для Premium — только дополнительная защита интерфейса.
-    // Бесплатный доступ ограничивается сервером: 30 минут / 250 МБ.
-    private fun startPremiumSessionTimer() {
-        val now = android.os.SystemClock.elapsedRealtime()
-        val sessionStartedAt = premiumSessionPrefs.getLong("premium_session_started_elapsed", 0L)
-            .takeIf { it > 0L }
-            ?: now.also {
-                premiumSessionPrefs.edit()
-                    .putLong("premium_session_started_elapsed", it)
-                    .apply()
-            }
-        PremiumSessionTimer.start(sessionStartedAt)
-    }
-
-    // ===============================================================
-
     // ✅ ОБРАБОТКА АВТОМАТИЧЕСКОГО ИМПОРТА ПОСЛЕ ОПЛАТЫ
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -751,26 +704,10 @@ class MainActivity : ThemedActivity(),
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
 
-        if (state == BaseService.State.Connected) {
-            checkPaidStatus { isPaid ->
-                runOnUiThread {
-                    if (DataStore.serviceState == BaseService.State.Connected && isPaid) {
-                        startPremiumSessionTimer()
-                    }
-                }
-            }
-        } else {
-            // Idle is a temporary UI state during Activity/service reconnection.
-            // Keep the timer and timestamp until the service confirms Stopping or Stopped.
-            if (state != BaseService.State.Idle) {
-                PremiumSessionTimer.cancel()
-                premiumSessionPrefs.edit()
-                    .remove("premium_session_started_elapsed")
-                    .apply()
-            }
-            if (state == BaseService.State.Stopped && PremiumSessionTimer.consumeExpiredFlag()) {
-                showPremiumSessionLimitDialog()
-            }
+        if (state == BaseService.State.Stopped &&
+            premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
+            premiumSessionPrefs.edit().remove("premium_session_expired").apply()
+            showPremiumSessionLimitDialog()
         }
 
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
