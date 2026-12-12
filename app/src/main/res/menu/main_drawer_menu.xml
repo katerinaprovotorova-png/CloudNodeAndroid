@@ -7,11 +7,11 @@
             android:title="@string/cloudnode_connect" />
         <item
             android:id="@+id/nav_watch_ad"
-            android:icon="@drawable/ic_baseline_ondemand_video_24"
+            android:icon="@drawable/ic_baseline_card_giftcard_24"
             android:title="@string/cloudnode_watch_ad" />
         <item
             android:id="@+id/nav_buy_premium"
-            android:icon="@drawable/ic_baseline_stars_24"
+            android:icon="@drawable/ic_baseline_info_24"
             android:title="@string/cloudnode_buy_premium" />
         <item
             android:id="@+id/nav_stats"
