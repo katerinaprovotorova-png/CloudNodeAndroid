@@ -118,6 +118,8 @@ class MainActivity : ThemedActivity(),
             binding.drawerLayout.removeView(binding.navView)
         }
         navigation.setNavigationItemSelectedListener(this)
+        // Keep legacy NekoBox settings out of the CloudNode user interface.
+        navigation.menu.findItem(R.id.nav_settings)?.isVisible = false
 
         if (savedInstanceState == null) {
             displayFragment(ConfigurationFragment())
