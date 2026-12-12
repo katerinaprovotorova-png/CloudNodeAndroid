@@ -16,7 +16,7 @@ curl -fLSsO https://github.com/SagerNet/sing-geoip/releases/download/$VERSION_GE
 xz -9 geoip.db
 
 ####
-VERSION_GEOSITE="20261115005626"
+VERSION_GEOSITE="20261210040053"
 echo "VERSION_GEOSITE=$VERSION_GEOSITE"
 echo -n $VERSION_GEOSITE > geosite.version.txt
 curl -fLSsO https://github.com/SagerNet/sing-geosite/releases/download/$VERSION_GEOSITE/geosite.db
