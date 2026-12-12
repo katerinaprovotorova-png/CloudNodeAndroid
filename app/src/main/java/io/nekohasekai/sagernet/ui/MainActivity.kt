@@ -715,19 +715,42 @@ class MainActivity : ThemedActivity(),
 
     fun displayFragmentWithId(@IdRes id: Int): Boolean {
         when (id) {
-            R.id.nav_configuration -> displayFragment(ConfigurationFragment())
-            R.id.nav_group -> displayFragment(GroupFragment())
-            R.id.nav_route -> displayFragment(RouteFragment())
+            R.id.nav_connect -> {
+                binding.drawerLayout.closeDrawers()
+                binding.fab.performClick()
+                return true
+            }
+            R.id.nav_watch_ad -> {
+                binding.drawerLayout.closeDrawers()
+                showRewardedAd { fetchAndConnectTrial() }
+                return true
+            }
+            R.id.nav_buy_premium -> {
+                binding.drawerLayout.closeDrawers()
+                launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android")
+                return true
+            }
+            R.id.nav_stats -> {
+                binding.drawerLayout.closeDrawers()
+                showCloudNodeStats()
+                return true
+            }
             R.id.nav_settings -> displayFragment(SettingsFragment())
-            R.id.nav_traffic -> displayFragment(WebviewFragment())
-            R.id.nav_tools -> displayFragment(ToolsFragment())
-            R.id.nav_logcat -> displayFragment(LogcatFragment())
-            R.id.nav_donate -> { launchCustomTab("https://yoomoney.ru/to/4100119515794399"); return false }
-            R.id.nav_about -> displayFragment(AboutFragment())
             else -> return false
         }
         navigation.menu.findItem(id).isChecked = true
         return true
+    }
+
+    private fun showCloudNodeStats() {
+        val message = getString(R.string.cloudnode_connection_status) + ": " + binding.status.text +
+            "\\n\\n" + getString(R.string.cloudnode_upload) + ": " + binding.tx.text +
+            "\\n" + getString(R.string.cloudnode_download) + ": " + binding.rx.text
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.cloudnode_statistics)
+            .setMessage(message)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun changeState(state: BaseService.State, msg: String? = null, animate: Boolean = false) {
