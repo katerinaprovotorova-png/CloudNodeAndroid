@@ -586,7 +586,7 @@
     <string name="cloudnode_connection_status">Connection status</string>
     <string name="cloudnode_upload">Uploaded</string>
     <string name="cloudnode_download">Downloaded</string>
-    <string name="cloudnode_free_badge">CLOUDNODE  ·  FREE ACCESS</string>
+    <string name="cloudnode_free_badge">CLOUDNODE  ·  AD ACCESS</string>
     <string name="cloudnode_package_title">Your access</string>
     <string name="cloudnode_time_remaining">Time remaining</string>
     <string name="cloudnode_traffic_used">Traffic used</string>
