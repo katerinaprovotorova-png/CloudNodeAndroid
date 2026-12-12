@@ -682,7 +682,7 @@ class MainActivity : ThemedActivity(),
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
                 clipToPadding = false
-                addView(page, ScrollView.LayoutParams(
+                addView(page, ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ))
             }
