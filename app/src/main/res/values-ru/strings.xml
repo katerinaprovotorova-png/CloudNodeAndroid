@@ -496,4 +496,8 @@
     <string name="cloudnode_connection_status">Состояние подключения</string>
     <string name="cloudnode_upload">Отправлено</string>
     <string name="cloudnode_download">Получено</string>
+    <string name="cloudnode_free_badge">CLOUDNODE  ·  БЕСПЛАТНЫЙ ДОСТУП</string>
+    <string name="cloudnode_package_title">Ваш доступ</string>
+    <string name="cloudnode_time_remaining">Осталось времени</string>
+    <string name="cloudnode_traffic_used">Использовано трафика</string>
 </resources>
