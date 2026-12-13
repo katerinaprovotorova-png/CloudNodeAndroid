@@ -583,6 +583,8 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeHomeView: View? = null
     private var cloudNodeHomeStatus: TextView? = null
     private var cloudNodeHomeConnectButton: Button? = null
+    private var cloudNodeHomeStats: TextView? = null
+    private var cloudNodeStatsJob: Job? = null
 
     private fun showCloudNodeHome() {
         binding.fragmentHolder.visibility = View.GONE
@@ -638,6 +640,10 @@ class MainActivity : ThemedActivity(),
                 setPadding(0, dp(10), 0, 0)
             }
             statusCard.addView(cloudNodeHomeStatus)
+            cloudNodeHomeStats = label("Остаток времени: —\\nИспользовано: —\\nОсталось трафика: —", 14f, muted).apply {
+                setPadding(0, dp(14), 0, 0)
+            }
+            statusCard.addView(cloudNodeHomeStats)
             page.addView(statusCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(18) })
@@ -657,10 +663,13 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             freeCard.addView(label("БЕСПЛАТНЫЙ ДОСТУП", 11f, accent, true))
-            freeCard.addView(label("Посмотрите короткую рекламу — и подключайтесь.",
+            freeCard.addView(label("Посмотрите рекламу и получите 30 минут VPN и 250 МБ трафика.",
                 15f, white).apply { setPadding(0, dp(8), 0, dp(12)) })
             freeCard.addView(actionButton("Получить доступ", {
                 showRewardedAd { fetchAndConnectTrial() }
+            }))
+            freeCard.addView(actionButton("Пригласить друга — 1 час / 750 МБ", {
+                requestCloudNodeInviteLink()
             }))
             page.addView(freeCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -751,6 +760,62 @@ class MainActivity : ThemedActivity(),
         }
         navigation.menu.findItem(id).isChecked = true
         return true
+    }
+
+
+    private fun requestCloudNodeInviteLink() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                val response = api.post("/api/v1/referral/link")
+                val inviteUrl = response.optString("invite_url")
+                if (inviteUrl.isBlank()) throw IllegalStateException("Сервер не вернул ссылку приглашения")
+                runOnUiThread {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "Попробуй CloudNode — VPN в один клик: $inviteUrl")
+                    }
+                    startActivity(Intent.createChooser(share, "Пригласить друга"))
+                }
+            } catch (e: Exception) {
+                runOnUiThread { snackbar("Не удалось получить ссылку приглашения: ${e.readableMessage}").show() }
+            }
+        }
+    }
+
+    private fun startCloudNodeStatsPolling() {
+        if (cloudNodeStatsJob != null) return
+        cloudNodeStatsJob = lifecycleScope.launch(Dispatchers.IO) {
+            while (true) {
+                if (DataStore.serviceState.canStop) {
+                    try {
+                        val dashboard = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                            .get("/api/v1/dashboard")
+                        val remainingSeconds = dashboard.optLong("session_remaining_seconds", 0L)
+                        val used = dashboard.optLong("traffic_used_bytes", 0L)
+                        val remaining = dashboard.optLong("traffic_remaining_bytes", 0L)
+                        val limit = dashboard.optLong("traffic_limit_bytes", 0L)
+                        val timeText = if (remainingSeconds > 0L) {
+                            val hours = remainingSeconds / 3600
+                            val minutes = (remainingSeconds % 3600) / 60
+                            val seconds = remainingSeconds % 60
+                            if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин ${seconds} сек"
+                        } else "Сеанс завершён"
+                        val trafficText = if (limit > 0L) {
+                            "Использовано: ${android.text.format.Formatter.formatFileSize(this@MainActivity, used)} / ${android.text.format.Formatter.formatFileSize(this@MainActivity, limit)}\nОсталось трафика: ${android.text.format.Formatter.formatFileSize(this@MainActivity, remaining)}"
+                        } else "Трафик: ожидаем данные сервера"
+                        runOnUiThread {
+                            cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
+                        }
+                    } catch (_: Exception) {
+                        runOnUiThread {
+                            cloudNodeHomeStats?.text = "Остаток времени и трафик: серверные данные временно недоступны"
+                        }
+                    }
+                }
+                delay(5_000)
+            }
+        }
     }
 
     private fun showCloudNodeStats() {
@@ -851,9 +916,12 @@ class MainActivity : ThemedActivity(),
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        startCloudNodeStatsPolling()
     }
 
     override fun onStop() {
+        cloudNodeStatsJob?.cancel()
+        cloudNodeStatsJob = null
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
     }
