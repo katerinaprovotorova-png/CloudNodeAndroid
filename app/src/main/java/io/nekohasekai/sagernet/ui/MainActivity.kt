@@ -117,9 +117,6 @@ class MainActivity : ThemedActivity(),
         // Keep legacy NekoBox settings out of the CloudNode user interface.
         navigation.menu.findItem(R.id.nav_settings)?.isVisible = false
 
-        if (savedInstanceState == null) {
-            displayFragment(ConfigurationFragment())
-        }
         showCloudNodeHome()
         onBackPressedDispatcher.addCallback {
             if (binding.fragmentHolder.visibility == View.VISIBLE) {
@@ -130,19 +127,7 @@ class MainActivity : ThemedActivity(),
         }
 
         // ✅ Логика кнопки самолётика с проверкой платного статуса
-        binding.fab.setOnClickListener {
-            if (DataStore.serviceState.canStop) {
-                SagerNet.stopService()
-            } else {
-                checkPaidStatus { isPaid ->
-                    if (isPaid) {
-                        fetchAndConnectPremium()
-                    } else {
-                        showRewardedAd { fetchAndConnectTrial() }
-                    }
-                }
-            }
-        }
+        binding.fab.setOnClickListener { handleCloudNodeConnectClick() }
 
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
 
@@ -303,6 +288,20 @@ class MainActivity : ThemedActivity(),
     }
 
     // ================= СОЗДАНИЕ СЕАНСА ЧЕРЕЗ CLOUDNODE API =================
+
+    private fun handleCloudNodeConnectClick() {
+        if (DataStore.serviceState.canStop) {
+            SagerNet.stopService()
+            return
+        }
+        checkPaidStatus { isPaid ->
+            if (isPaid) {
+                fetchAndConnectPremium()
+            } else {
+                showRewardedAd { fetchAndConnectTrial() }
+            }
+        }
+    }
 
     private fun fetchAndConnectTrial() {
         startCloudNodeSession(isPremium = false)
@@ -572,13 +571,16 @@ class MainActivity : ThemedActivity(),
         binding.fragmentHolder.visibility = View.VISIBLE
         cloudNodeHomeView?.visibility = View.GONE
         binding.stats.allowShow = true
+        binding.stats.visibility = View.VISIBLE
         binding.fab.show()
+        binding.fabProgress.visibility = View.VISIBLE
         supportFragmentManager.beginTransaction().replace(R.id.fragment_holder, fragment).commitAllowingStateLoss()
         binding.drawerLayout.closeDrawers()
     }
 
     private var cloudNodeHomeView: View? = null
     private var cloudNodeHomeStatus: TextView? = null
+    private var cloudNodeHomeConnectButton: Button? = null
 
     private fun showCloudNodeHome() {
         binding.fragmentHolder.visibility = View.GONE
@@ -638,10 +640,14 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(18) })
 
-            page.addView(actionButton("Включить VPN", { binding.fab.performClick() }, true),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply {
-                    bottomMargin = dp(12)
-                })
+            cloudNodeHomeConnectButton = actionButton("Подключить VPN", {
+                handleCloudNodeConnectClick()
+            }, true)
+            page.addView(cloudNodeHomeConnectButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
+            ).apply {
+                bottomMargin = dp(16)
+            })
 
             val freeCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -699,9 +705,15 @@ class MainActivity : ThemedActivity(),
         }
         cloudNodeHomeView?.visibility = View.VISIBLE
         cloudNodeHomeView?.bringToFront()
-        binding.fab.bringToFront()
-        binding.fabProgress.bringToFront()
-        binding.stats.bringToFront()
+        // The CloudNode home screen replaces the legacy NekoBox controls.
+        binding.fab.hide()
+        binding.fabProgress.visibility = View.GONE
+        binding.stats.visibility = View.GONE
+        cloudNodeHomeConnectButton?.text = if (DataStore.serviceState.canStop) {
+            "Отключить VPN"
+        } else {
+            "Подключить VPN"
+        }
         binding.bannerAdView.bringToFront()
     }
 
@@ -759,11 +771,16 @@ class MainActivity : ThemedActivity(),
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
-            "Статус: VPN подключён"
-        } else if (state == BaseService.State.Connecting) {
-            "Статус: подключение..."
+            "●  VPN подключён"
+        } else if (state == BaseService.State.Connecting || state == BaseService.State.Connecting) {
+            "◌  Подключение к VPN..."
         } else {
-            "Статус: не подключено"
+            "○  VPN не подключён"
+        }
+        cloudNodeHomeConnectButton?.text = if (state.canStop) {
+            "Отключить VPN"
+        } else {
+            "Подключить VPN"
         }
 
         if (state == BaseService.State.Stopped &&
