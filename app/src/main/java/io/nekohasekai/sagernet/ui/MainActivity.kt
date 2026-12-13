@@ -97,10 +97,6 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
 
-    // ✅ URL API через Nginx прокси (HTTPS 443)
-    private val API_BASE_URL = "https://cloudnodes.ru/api"
-    private val API_KEY = "SuperSecretKey123XYZ"
-
     // ✅ Боевые ID рекламы
     private val BANNER_AD_UNIT_ID = "R-M-20422645-1"
     private val REWARDED_AD_UNIT_ID = "R-M-20422645-2"
@@ -140,10 +136,7 @@ class MainActivity : ThemedActivity(),
             } else {
                 checkPaidStatus { isPaid ->
                     if (isPaid) {
-                        runOnUiThread {
-                            snackbar("Подключение...").show()
-                            connect.launch(null)
-                        }
+                        fetchAndConnectPremium()
                     } else {
                         showRewardedAd { fetchAndConnectTrial() }
                     }
@@ -211,44 +204,50 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    // ================= ПРОВЕРКА ПЛАТНОГО СТАТУСА (БЕЗОПАСНАЯ) =================
+    // ================= ПРОВЕРКА PREMIUM ЧЕРЕЗ ИЗОЛИРОВАННЫЙ API =================
     private fun checkPaidStatus(onResult: (Boolean) -> Unit) {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                val username = "tg_$deviceId"
-                
-
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
-                val req = Request.Builder()
-                    .url("$API_BASE_URL/check_paid?username=$username")
-                    .header("X-API-Key", API_KEY)
-                    .get()
-                    .build()
-                val resp = client.newCall(req).execute()
-                val body = resp.body?.string() ?: "{}"
-                
-
-                if (resp.isSuccessful) {
-                    val json = JSONObject(body)
-                    val isPaid = json.optBoolean("is_paid", false)
-                    premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", isPaid).apply()
-                    onResult(isPaid)
-                } else {
-                    premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
-                    onResult(false)
+                    ?: throw IllegalStateException("Не удалось определить устройство")
+                val pendingLink = api.ensureDeviceToken(deviceId)
+                if (pendingLink != null) {
+                    runOnUiThread { showTelegramLinkDialog(pendingLink) }
                 }
+
+                val account = api.get("/api/v1/account/status")
+                val isPaid = account.optBoolean("premium", false)
+                premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", isPaid).apply()
+                onResult(isPaid)
             } catch (e: Exception) {
                 premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
+                runOnUiThread {
+                    snackbar("Не удалось проверить Premium: ${e.readableMessage}").show()
+                }
                 onResult(false)
             }
         }
     }
 
-    // ================= РЕКЛАМА =================
+    private fun showTelegramLinkDialog(response: JSONObject) {
+        if (isFinishing || isDestroyed) return
+        val code = response.optString("code")
+        val instructions = response.optString(
+            "instructions",
+            "Откройте CloudNode Bot в Telegram и выполните привязку устройства."
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Привязка Telegram")
+            .setMessage("$instructions\n\nКод устройства: $code")
+            .setPositiveButton("Открыть Telegram") { _, _ ->
+                launchCustomTab("https://t.me/CloudNodeBot?start=link_$code")
+            }
+            .setNegativeButton("Позже", null)
+            .show()
+    }
+
+        // ================= РЕКЛАМА =================
 
     private fun loadRewardedAd() {
         if (rewardedAdLoader == null) {
@@ -303,102 +302,97 @@ class MainActivity : ThemedActivity(),
         ad.show(this)
     }
 
-    // ================= ПОЛУЧЕНИЕ КОНФИГУРАЦИИ С ЛОГИРОВАНИЕМ =================
+    // ================= СОЗДАНИЕ СЕАНСА ЧЕРЕЗ CLOUDNODE API =================
 
     private fun fetchAndConnectTrial() {
-        snackbar("Проверка доступа...").show()
+        startCloudNodeSession(isPremium = false)
+    }
+
+    private fun fetchAndConnectPremium() {
+        startCloudNodeSession(isPremium = true)
+    }
+
+    private fun startCloudNodeSession(isPremium: Boolean) {
+        snackbar("Подготовка VPN-сеанса...").show()
         binding.fab.isEnabled = false
 
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                val username = "android_$deviceId"
-                
+                    ?: throw IllegalStateException("Не удалось определить устройство")
+                val pendingLink = api.ensureDeviceToken(deviceId)
 
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
-
-                // 1. Проверяем существующего пользователя
-                val checkUrl = "$API_BASE_URL/check_user?username=$username"
-                
-                val checkReq = Request.Builder()
-                    .url(checkUrl)
-                    .header("X-API-Key", API_KEY)
-                    .get()
-                    .build()
-
-                val checkResp = client.newCall(checkReq).execute()
-                val checkBody = checkResp.body?.string() ?: throw Exception("Пустой ответ от check_user")
-
-                val checkJson = JSONObject(checkBody)
-                val exists = checkJson.optBoolean("exists", false)
-                val serverLink = checkJson.optString("direct_link", null)
-                val targetGroupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
-
-                if (exists && !serverLink.isNullOrEmpty() && DataStore.selectedProxy > 0) {
-                    runOnUiThread {
-                        binding.fab.isEnabled = true
-                        snackbar("Подключение...").show()
-                        connect.launch(null)
-                    }
-                    return@launch
+                if (pendingLink != null) {
+                    runOnUiThread { showTelegramLinkDialog(pendingLink) }
                 }
 
-                // 2. Создаем нового пользователя
-                GroupManager.clearGroup(targetGroupId)
-
-                val createUrl = "$API_BASE_URL/create_user"
-
-                val createReq = Request.Builder()
-                    .url(createUrl)
-                    .header("X-API-Key", API_KEY)
-                    .post("""{"username":"$username"}""".toRequestBody("application/json".toMediaType()))
-                    .build()
-
-                val createResp = client.newCall(createReq).execute()
-                val createBody = createResp.body?.string() ?: throw Exception("Пустой ответ от create_user")
-
-                val createJson = JSONObject(createBody)
-
-                if (!createJson.optBoolean("success", false)) {
-                    val details = createJson.optString("details", createJson.optString("error", "Неизвестная ошибка"))
-                    throw Exception("Сервер не создал пользователя: $details")
+                // A reward grant is created only after the ad SDK calls onRewarded.
+                if (!isPremium) {
+                    api.post("/api/v1/access/reward")
                 }
 
-                val newLink = createJson.optString("direct_link", null)
-                if (newLink.isNullOrEmpty()) {
-                    throw Exception("Сервер вернул success=true, но не дал ссылку")
+                val session = api.post("/api/v1/session/start")
+                if (!session.optBoolean("active", false)) {
+                    throw IllegalStateException("Сервер не подтвердил запуск VPN-сеанса")
                 }
 
-                val beans = parseProxies(newLink)
+                // The server owns Marzban provisioning and returns a short-lived profile.
+                val profileResponse = api.get("/api/v1/vpn/profile")
+                val profileLink = profileResponse.optString("profile_link")
+                if (profileLink.isBlank()) {
+                    throw IllegalStateException("Сервер не вернул VPN-профиль")
+                }
+
+                val beans = parseProxies(profileLink)
                 if (beans.isEmpty()) {
-                    throw Exception("Не удалось распарсить конфигурацию")
+                    throw IllegalStateException("Не удалось разобрать VPN-профиль")
                 }
-                val bean = beans.first()
 
-                val entity: ProxyEntity = ProfileManager.createProfile(targetGroupId, bean)
+                val targetGroupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
+                GroupManager.clearGroup(targetGroupId)
+                val entity: ProxyEntity = ProfileManager.createProfile(targetGroupId, beans.first())
 
                 DataStore.selectedGroup = targetGroupId
                 DataStore.selectedProxy = entity.id
                 DataStore.currentProfile = entity.id
+                premiumSessionPrefs.edit()
+                    .putBoolean("api_session_active", true)
+                    .putBoolean("api_session_premium", isPremium)
+                    .apply()
 
                 runOnUiThread {
                     binding.fab.isEnabled = true
-                    snackbar("✅ Доступ получен! Подключаем...").show()
+                    snackbar("VPN-сеанс получен. Подключаем...").show()
                     connect.launch(null)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     binding.fab.isEnabled = true
-                    snackbar("Ошибка: ${e.readableMessage}").show()
+                    snackbar("Ошибка запуска VPN: ${e.readableMessage}").show()
                 }
             }
         }
     }
 
-    // ================= PREMIUM: ЛИМИТ ОДНОЙ VPN-СЕССИИ =================
+    private fun stopCloudNodeSession() {
+        if (!premiumSessionPrefs.getBoolean("api_session_active", false)) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                    .post("/api/v1/session/stop")
+            } catch (_: Exception) {
+                // Server-side expiry remains authoritative if the device is offline.
+            } finally {
+                premiumSessionPrefs.edit()
+                    .putBoolean("api_session_active", false)
+                    .putBoolean("api_session_premium", false)
+                    .apply()
+            }
+        }
+    }
+
+        // ================= PREMIUM: ЛИМИТ ОДНОЙ VPN-СЕССИИ =================
 
     private fun showPremiumSessionLimitDialog() {
         if (isFinishing || isDestroyed) return
@@ -747,7 +741,11 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun changeState(state: BaseService.State, msg: String? = null, animate: Boolean = false) {
+        val previousState = DataStore.serviceState
         DataStore.serviceState = state
+        if (previousState.canStop && state == BaseService.State.Stopped) {
+            stopCloudNodeSession()
+        }
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
