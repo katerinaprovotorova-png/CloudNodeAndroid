@@ -5,6 +5,8 @@ import android.service.quicksettings.Tile
 import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.ui.MainActivity
+import android.content.Intent
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.database.SagerDatabase
 import android.service.quicksettings.TileService as BaseTileService
@@ -82,12 +84,17 @@ class TileService : BaseTileService(), SagerConnection.Callback {
 
     private fun toggle() {
         val service = connection.service
-        if (service == null) tapPending =
-            true else BaseService.State.values()[service.state].let { state ->
-            when {
-                state.canStop -> SagerNet.stopService()
-                state == BaseService.State.Stopped -> SagerNet.startService()
-            }
+        val state = service?.let { BaseService.State.values()[it.state] } ?: BaseService.State.Stopped
+        if (state.canStop) {
+            SagerNet.stopService()
+            return
         }
+        // Starting from Quick Settings must go through MainActivity so the CloudNode
+        // API can authorize the device, create the session and fetch a fresh profile.
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("cloudnode_tile_connect", true)
+        }
+        startActivityAndCollapse(intent)
     }
 }
