@@ -96,6 +96,8 @@ class MainActivity : ThemedActivity(),
     private val premiumSessionPrefs by lazy { getSharedPreferences("cloudnode_session", MODE_PRIVATE) }
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
+    private var rewardedAdLoading = false
+    private var rewardedAdLoadError: String? = null
 
     // ✅ Боевые ID рекламы
     private val BANNER_AD_UNIT_ID = "R-M-20422645-1"
@@ -145,18 +147,20 @@ class MainActivity : ThemedActivity(),
 
             binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
                 override fun onAdLoaded() {
+                    binding.bannerAdView.visibility = View.VISIBLE
                     binding.bannerAdView.post {
-                        binding.bannerAdView.post {
-                            val bannerHeight = binding.bannerAdView.height
-                            val extraMargin = (8 * resources.displayMetrics.density).toInt()
-                            val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
-                            lp.bottomMargin = bannerHeight + extraMargin
-                            binding.stats.layoutParams = lp
-                        }
+                        binding.bannerAdView.requestLayout()
+                        binding.bannerAdView.bringToFront()
+                        val bannerHeight = binding.bannerAdView.height
+                        val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                        val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
+                        lp.bottomMargin = bannerHeight + extraMargin
+                        binding.stats.layoutParams = lp
                     }
                 }
                 override fun onAdFailedToLoad(error: AdRequestError) {
-                    runOnUiThread { snackbar("Баннер: код ${error.code} — ${error.description}").show() }
+                    android.util.Log.e("CloudNodeAds", "Banner load failed: ${error.code} — ${error.description}")
+                    binding.bannerAdView.visibility = View.GONE
                 }
                 override fun onAdClicked() {}
                 override fun onLeftApplication() {}
@@ -239,14 +243,25 @@ class MainActivity : ThemedActivity(),
         // ================= РЕКЛАМА =================
 
     private fun loadRewardedAd() {
+        if (rewardedAd != null || rewardedAdLoading) return
         if (rewardedAdLoader == null) {
             rewardedAdLoader = RewardedAdLoader(this).apply {
                 setAdLoadListener(object : RewardedAdLoadListener {
-                    override fun onAdLoaded(ad: RewardedAd) { rewardedAd = ad }
-                    override fun onAdFailedToLoad(adRequestError: AdRequestError) {}
+                    override fun onAdLoaded(ad: RewardedAd) {
+                        rewardedAd = ad
+                        rewardedAdLoading = false
+                        rewardedAdLoadError = null
+                        android.util.Log.i("CloudNodeAds", "Rewarded ad loaded")
+                    }
+                    override fun onAdFailedToLoad(adRequestError: AdRequestError) {
+                        rewardedAdLoading = false
+                        rewardedAdLoadError = "код ${adRequestError.code}: ${adRequestError.description}"
+                        android.util.Log.e("CloudNodeAds", "Rewarded load failed: $rewardedAdLoadError")
+                    }
                 })
             }
         }
+        rewardedAdLoading = true
         val config = AdRequestConfiguration.Builder(REWARDED_AD_UNIT_ID).build()
         rewardedAdLoader?.loadAd(config)
     }
@@ -254,7 +269,9 @@ class MainActivity : ThemedActivity(),
     private fun showRewardedAd(afterAd: () -> Unit) {
         val ad = rewardedAd
         if (ad == null) {
-            snackbar("Реклама ещё загружается. Попробуйте немного позже.").show()
+            val reason = rewardedAdLoadError?.let { "Реклама сейчас недоступна ($it)." }
+                ?: "Реклама загружается. Нажмите ещё раз через несколько секунд."
+            snackbar(reason).show()
             loadRewardedAd()
             return
         }
@@ -275,7 +292,9 @@ class MainActivity : ThemedActivity(),
             override fun onAdFailedToShow(adError: AdError) {
                 ad.setAdEventListener(null)
                 rewardedAd = null
-                snackbar("Не удалось показать рекламу. Попробуйте ещё раз.").show()
+                rewardedAdLoadError = "не удалось открыть объявление: ${adError.description}"
+                android.util.Log.e("CloudNodeAds", "Rewarded show failed: $rewardedAdLoadError")
+                snackbar("Реклама не запустилась: ${adError.description}").show()
                 loadRewardedAd()
             }
 
@@ -586,7 +605,6 @@ class MainActivity : ThemedActivity(),
 
     private var cloudNodeHomeView: View? = null
     private var cloudNodeHomeStatus: TextView? = null
-    private var cloudNodeHomeConnectButton: Button? = null
     private var cloudNodeHomeStats: TextView? = null
     private var cloudNodeStatsJob: Job? = null
 
@@ -652,15 +670,6 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(18) })
 
-            cloudNodeHomeConnectButton = actionButton("Подключить VPN", {
-                handleCloudNodeConnectClick()
-            }, true)
-            page.addView(cloudNodeHomeConnectButton, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
-            ).apply {
-                bottomMargin = dp(16)
-            })
-
             val freeCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(16), dp(18), dp(16))
@@ -669,10 +678,10 @@ class MainActivity : ThemedActivity(),
             freeCard.addView(label("БЕСПЛАТНЫЙ ДОСТУП", 11f, accent, true))
             freeCard.addView(label("Посмотрите рекламу и получите 30 минут VPN и 250 МБ трафика.",
                 15f, white).apply { setPadding(0, dp(8), 0, dp(12)) })
-            freeCard.addView(actionButton("Получить доступ", {
+            freeCard.addView(actionButton("Смотреть рекламу", {
                 showRewardedAd { fetchAndConnectTrial() }
-            }))
-            freeCard.addView(actionButton("Пригласить друга — 1 час / 750 МБ", {
+            }, true))
+            freeCard.addView(actionButton("Пригласить друга", {
                 showRewardedAd { requestCloudNodeInviteLink() }
             }))
             page.addView(freeCard, LinearLayout.LayoutParams(
@@ -685,10 +694,14 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(label("CLOUDNODE PREMIUM", 11f, accent, true))
-            premiumCard.addView(label("Без рекламы. До 60 минут непрерывного VPN-сеанса.",
-                15f, white).apply { setPadding(0, dp(8), 0, dp(12)) })
-            premiumCard.addView(actionButton("Открыть Premium в Telegram", {
-                launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android")
+            premiumCard.addView(actionButton("Открыть Telegram", {
+                checkPaidStatus { isPaid ->
+                    if (isPaid) {
+                        fetchAndConnectPremium()
+                    } else {
+                        openCloudNodeTelegram()
+                    }
+                }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -700,12 +713,6 @@ class MainActivity : ThemedActivity(),
             page.addView(donateButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ))
-            page.addView(label("Подписка и остаток трафика сохраняются после завершения 60-минутного сеанса.",
-                12f, muted).apply {
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(8), dp(16), dp(8), 0)
-            })
-
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
                 clipToPadding = false
@@ -724,11 +731,6 @@ class MainActivity : ThemedActivity(),
         binding.fab.hide()
         binding.fabProgress.visibility = View.GONE
         binding.stats.visibility = View.GONE
-        cloudNodeHomeConnectButton?.text = if (DataStore.serviceState.canStop) {
-            "Отключить VPN"
-        } else {
-            "Подключить VPN"
-        }
         binding.bannerAdView.bringToFront()
     }
 
@@ -766,6 +768,15 @@ class MainActivity : ThemedActivity(),
         return true
     }
 
+
+    private fun openCloudNodeTelegram() {
+        val telegramUri = Uri.parse("tg://resolve?domain=CloudNodeBot&start=from_app_android")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, telegramUri))
+        } catch (_: Exception) {
+            launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android")
+        }
+    }
 
     private fun requestCloudNodeInviteLink() {
         lifecycleScope.launch(Dispatchers.IO) {
