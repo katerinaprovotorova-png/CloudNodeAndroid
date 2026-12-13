@@ -644,7 +644,7 @@ class MainActivity : ThemedActivity(),
                 setPadding(0, dp(10), 0, 0)
             }
             statusCard.addView(cloudNodeHomeStatus)
-            cloudNodeHomeStats = label("Остаток времени: —\\nИспользовано: —\\nОсталось трафика: —", 14f, muted).apply {
+            cloudNodeHomeStats = label("Остаток времени: —\nИспользовано: —\nОсталось трафика: —", 14f, muted).apply {
                 setPadding(0, dp(14), 0, 0)
             }
             statusCard.addView(cloudNodeHomeStats)
