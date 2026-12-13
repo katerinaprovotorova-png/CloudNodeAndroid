@@ -128,6 +128,10 @@ class MainActivity : ThemedActivity(),
 
         // ✅ Логика кнопки самолётика с проверкой платного статуса
         binding.fab.setOnClickListener { handleCloudNodeConnectClick() }
+        if (intent?.getBooleanExtra("cloudnode_tile_connect", false) == true) {
+            intent.removeExtra("cloudnode_tile_connect")
+            binding.root.post { handleCloudNodeConnectClick() }
+        }
 
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
 
