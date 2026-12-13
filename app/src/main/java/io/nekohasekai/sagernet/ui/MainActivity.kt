@@ -670,17 +670,18 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(18) })
 
+            page.addView(actionButton("Подключить VPN", {
+                handleCloudNodeConnectClick()
+            }, true), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
+            ).apply { bottomMargin = dp(18) })
+
             val freeCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(16), dp(18), dp(16))
                 background = rounded(panel)
             }
             freeCard.addView(label("БЕСПЛАТНЫЙ ДОСТУП", 11f, accent, true))
-            freeCard.addView(label("Посмотрите рекламу и получите 30 минут VPN и 250 МБ трафика.",
-                15f, white).apply { setPadding(0, dp(8), 0, dp(12)) })
-            freeCard.addView(actionButton("Смотреть рекламу", {
-                showRewardedAd { fetchAndConnectTrial() }
-            }, true))
             freeCard.addView(actionButton("Пригласить друга", {
                 showRewardedAd { requestCloudNodeInviteLink() }
             }))
@@ -694,14 +695,8 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(label("CLOUDNODE PREMIUM", 11f, accent, true))
-            premiumCard.addView(actionButton("Открыть Telegram", {
-                checkPaidStatus { isPaid ->
-                    if (isPaid) {
-                        fetchAndConnectPremium()
-                    } else {
-                        openCloudNodeTelegram()
-                    }
-                }
+            premiumCard.addView(actionButton("Подключить Premium", {
+                openCloudNodeTelegram()
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
