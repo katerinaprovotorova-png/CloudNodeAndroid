@@ -696,7 +696,12 @@ class MainActivity : ThemedActivity(),
             }
             premiumCard.addView(label("CLOUDNODE PREMIUM", 11f, accent, true))
             premiumCard.addView(actionButton("Подключить Premium", {
-                openCloudNodeTelegram()
+                showRewardedAd {
+                    premiumSessionPrefs.edit()
+                        .putBoolean("open_telegram_after_vpn_connect", true)
+                        .apply()
+                    fetchAndConnectTrial()
+                }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -853,6 +858,14 @@ class MainActivity : ThemedActivity(),
             "◌  Подключение к VPN..."
         } else {
             "○  VPN не подключён"
+        }
+
+        if (state == BaseService.State.Connected &&
+            premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
+            premiumSessionPrefs.edit()
+                .remove("open_telegram_after_vpn_connect")
+                .apply()
+            openCloudNodeTelegram()
         }
         if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
