@@ -219,13 +219,13 @@ class MainActivity : ThemedActivity(),
                 val account = api.get("/api/v1/account/status")
                 val isPaid = account.optBoolean("premium", false)
                 premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", isPaid).apply()
-                onResult(isPaid)
+                runOnUiThread { onResult(isPaid) }
             } catch (e: Exception) {
                 premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
                 runOnUiThread {
                     snackbar("Не удалось проверить Premium: ${e.readableMessage}").show()
+                    onResult(false)
                 }
-                onResult(false)
             }
         }
     }
@@ -367,6 +367,16 @@ class MainActivity : ThemedActivity(),
                     connect.launch(null)
                 }
             } catch (e: Exception) {
+                // Do not leave an API-side session running when profile retrieval or import fails.
+                try {
+                    api.post("/api/v1/session/stop")
+                } catch (_: Exception) {
+                    // The server expires sessions independently if the device is offline.
+                }
+                premiumSessionPrefs.edit()
+                    .putBoolean("api_session_active", false)
+                    .putBoolean("api_session_premium", false)
+                    .apply()
                 runOnUiThread {
                     binding.fab.isEnabled = true
                     snackbar("Ошибка запуска VPN: ${e.readableMessage}").show()
