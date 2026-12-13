@@ -130,14 +130,10 @@ class MainActivity : ThemedActivity(),
 
         // ✅ Логика кнопки самолётика с проверкой платного статуса
         binding.fab.setOnClickListener { handleCloudNodeConnectClick() }
-        if (intent?.getBooleanExtra("cloudnode_tile_connect", false) == true) {
-            intent.removeExtra("cloudnode_tile_connect")
-            binding.root.post { handleCloudNodeConnectClick() }
-        }
-
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
 
         setContentView(binding.root)
+        handleCloudNodeShortcut(intent)
 
         // ✅ Инициализация рекламы с естественным размером баннера
         MobileAds.initialize(this) {
@@ -318,6 +314,27 @@ class MainActivity : ThemedActivity(),
 
     // ================= СОЗДАНИЕ СЕАНСА ЧЕРЕЗ CLOUDNODE API =================
 
+    private fun handleCloudNodeShortcut(shortcutIntent: Intent?) {
+        if (shortcutIntent == null) return
+        val action = shortcutIntent.getStringExtra("cloudnode_shortcut_action")
+            ?: if (shortcutIntent.getBooleanExtra("cloudnode_tile_connect", false)) "toggle" else return
+
+        shortcutIntent.removeExtra("cloudnode_shortcut_action")
+        shortcutIntent.removeExtra("cloudnode_tile_connect")
+
+        binding.root.post {
+            when (action) {
+                "enable" -> {
+                    if (!DataStore.serviceState.canStop) handleCloudNodeConnectClick()
+                }
+                "disable" -> {
+                    if (DataStore.serviceState.canStop) handleCloudNodeConnectClick()
+                }
+                "toggle" -> handleCloudNodeConnectClick()
+            }
+        }
+    }
+
     private fun handleCloudNodeConnectClick() {
         if (DataStore.serviceState.canStop) {
             SagerNet.stopService()
@@ -458,6 +475,8 @@ class MainActivity : ThemedActivity(),
     // ✅ ОБРАБОТКА АВТОМАТИЧЕСКОГО ИМПОРТА ПОСЛЕ ОПЛАТЫ
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        handleCloudNodeShortcut(intent)
         val uri = intent.data ?: return
         
         // Обработка автоматического импорта после оплаты через бота
