@@ -772,7 +772,7 @@ class MainActivity : ThemedActivity(),
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
             "●  VPN подключён"
-        } else if (state == BaseService.State.Connecting || state == BaseService.State.Connecting) {
+        } else if (state == BaseService.State.Connecting) {
             "◌  Подключение к VPN..."
         } else {
             "○  VPN не подключён"
