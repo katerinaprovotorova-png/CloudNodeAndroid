@@ -673,7 +673,7 @@ class MainActivity : ThemedActivity(),
                 showRewardedAd { fetchAndConnectTrial() }
             }))
             freeCard.addView(actionButton("Пригласить друга — 1 час / 750 МБ", {
-                requestCloudNodeInviteLink()
+                showRewardedAd { requestCloudNodeInviteLink() }
             }))
             page.addView(freeCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
