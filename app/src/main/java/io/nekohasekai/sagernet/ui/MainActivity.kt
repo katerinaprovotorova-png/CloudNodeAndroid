@@ -152,7 +152,13 @@ class MainActivity : ThemedActivity(),
                         binding.bannerAdView.requestLayout()
                         binding.bannerAdView.bringToFront()
                         val bannerHeight = binding.bannerAdView.height
-                        val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                        val extraMargin = dp(8)
+                        cloudNodeHomeView?.setPadding(
+                            cloudNodeHomeView?.paddingLeft ?: 0,
+                            cloudNodeHomeView?.paddingTop ?: 0,
+                            cloudNodeHomeView?.paddingRight ?: 0,
+                            bannerHeight + extraMargin
+                        )
                         val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
                         lp.bottomMargin = bannerHeight + extraMargin
                         binding.stats.layoutParams = lp
@@ -670,31 +676,50 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(18) })
 
-            page.addView(actionButton("Подключить VPN", {
-                handleCloudNodeConnectClick()
-            }, true), LinearLayout.LayoutParams(
+            val connectButton = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                background = rounded(accent, 14)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { handleCloudNodeConnectClick() }
+                addView(label("Подключить VPN", 16f, white, true).apply {
+                    gravity = android.view.Gravity.CENTER
+                })
+                addView(label("Посмотрите короткую рекламу для бесплатного подключения", 10f, white).apply {
+                    gravity = android.view.Gravity.CENTER
+                    alpha = 0.9f
+                })
+            }
+            page.addView(connectButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
             ).apply { bottomMargin = dp(18) })
 
-            val freeCard = LinearLayout(this).apply {
+            val inviteButton = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(18), dp(16), dp(18), dp(16))
-                background = rounded(panel)
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = rounded(android.graphics.Color.rgb(37, 53, 77), 14)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showRewardedAd { requestCloudNodeInviteLink() } }
+                addView(label("Пригласить друга", 15f, android.graphics.Color.rgb(220, 232, 248), true).apply {
+                    gravity = android.view.Gravity.CENTER
+                })
+                addView(label("+1 час / 750 МБ", 10f, muted).apply {
+                    gravity = android.view.Gravity.CENTER
+                })
             }
-            freeCard.addView(label("БЕСПЛАТНЫЙ ДОСТУП", 11f, accent, true))
-            freeCard.addView(actionButton("Пригласить друга", {
-                showRewardedAd { requestCloudNodeInviteLink() }
-            }))
-            page.addView(freeCard, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            page.addView(inviteButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
             ).apply { bottomMargin = dp(12) })
 
             val premiumCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(18), dp(16), dp(18), dp(16))
+                setPadding(dp(18), dp(12), dp(18), dp(12))
                 background = rounded(panel)
             }
-            premiumCard.addView(label("CLOUDNODE PREMIUM", 11f, accent, true))
             premiumCard.addView(actionButton("Подключить Premium", {
                 showRewardedAd {
                     premiumSessionPrefs.edit()
