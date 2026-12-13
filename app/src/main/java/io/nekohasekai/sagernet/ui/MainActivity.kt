@@ -152,7 +152,7 @@ class MainActivity : ThemedActivity(),
                         binding.bannerAdView.requestLayout()
                         binding.bannerAdView.bringToFront()
                         val bannerHeight = binding.bannerAdView.height
-                        val extraMargin = dp(8)
+                        val extraMargin = (8 * resources.displayMetrics.density).toInt()
                         cloudNodeHomeView?.setPadding(
                             cloudNodeHomeView?.paddingLeft ?: 0,
                             cloudNodeHomeView?.paddingTop ?: 0,
