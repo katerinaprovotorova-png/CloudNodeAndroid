@@ -412,7 +412,9 @@ class MainActivity : ThemedActivity(),
                 checkPaidStatus { isPaid ->
                     runOnUiThread {
                         if (isPaid && !DataStore.serviceState.canStop) {
-                            connect.launch(null)
+                            // A new Premium connection must obtain a fresh server-side session
+                            // and profile; never reconnect using the expired local profile.
+                            fetchAndConnectPremium()
                         } else if (!isPaid) {
                             snackbar("Не удалось подтвердить Premium. Проверьте подписку и подключение к интернету.").show()
                         }
