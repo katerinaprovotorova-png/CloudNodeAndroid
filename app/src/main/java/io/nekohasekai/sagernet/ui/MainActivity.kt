@@ -317,8 +317,8 @@ class MainActivity : ThemedActivity(),
         binding.fab.isEnabled = false
 
         lifecycleScope.launch(Dispatchers.IO) {
+            val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
             try {
-                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                     ?: throw IllegalStateException("Не удалось определить устройство")
                 val pendingLink = api.ensureDeviceToken(deviceId)
