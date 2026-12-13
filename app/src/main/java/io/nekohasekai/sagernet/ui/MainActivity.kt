@@ -859,12 +859,6 @@ class MainActivity : ThemedActivity(),
         } else {
             "○  VPN не подключён"
         }
-        cloudNodeHomeConnectButton?.text = if (state.canStop) {
-            "Отключить VPN"
-        } else {
-            "Подключить VPN"
-        }
-
         if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
             premiumSessionPrefs.edit().remove("premium_session_expired").apply()
