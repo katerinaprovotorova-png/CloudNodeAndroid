@@ -11,13 +11,14 @@ import java.util.concurrent.TimeUnit
 /**
  * Client for the isolated CloudNode Android API.
  *
- * Public HTTPS prefix is reverse-proxied by Nginx to the test API on 127.0.0.1:8082.
+ * Android API traffic uses the dedicated HTTPS listener on api.cloudnodes.ru:8443.
+ * That listener is isolated from the public website, Marzban, Xray and port 443.
  * Device tokens are scoped to this installation and never embedded in the APK.
  */
 class CloudNodeApi(context: Context) {
 
     companion object {
-        private const val BASE_URL = "https://cloudnodes.ru/android-api"
+        private const val BASE_URL = "https://api.cloudnodes.ru:8443"
         private const val PREFS = "cloudnode_api_auth"
         private const val DEVICE_TOKEN = "device_token"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
