@@ -414,7 +414,10 @@ class MainActivity : ThemedActivity(),
                 val entity: ProxyEntity = if (savedAdminProfileId > 0L) {
                     ProfileManager.getProfile(savedAdminProfileId)
                         ?: ProfileManager.createProfile(targetGroupId, beans.first()).also {
-                            premiumSessionPrefs.edit().putLong("admin_profile_id", it.id).apply()
+                            premiumSessionPrefs.edit()
+                                .putLong("admin_profile_id", it.id)
+                                .putLong("admin_profile_group_id", targetGroupId)
+                                .apply()
                         }
                 } else {
                     ProfileManager.createProfile(targetGroupId, beans.first()).also {
@@ -935,6 +938,7 @@ class MainActivity : ThemedActivity(),
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
                         val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                        api.post("/api/v1/session/stop")
                         api.post("/api/v1/admin-link/revoke")
                         val profileId = premiumSessionPrefs.getLong("admin_profile_id", 0L)
                         val groupId = premiumSessionPrefs.getLong("admin_profile_group_id", 0L)
