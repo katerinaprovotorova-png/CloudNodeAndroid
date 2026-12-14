@@ -448,6 +448,9 @@ class MainActivity : ThemedActivity(),
 
     private fun stopCloudNodeSession() {
         if (!premiumSessionPrefs.getBoolean("api_session_active", false)) return
+        // Clear the local marker immediately so a manual disconnect cannot be
+        // mistaken for an expired grant by the next 5-second status poll.
+        premiumSessionPrefs.edit().putBoolean("api_session_active", false).apply()
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
