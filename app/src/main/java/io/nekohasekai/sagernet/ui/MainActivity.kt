@@ -164,8 +164,6 @@ class MainActivity : ThemedActivity(),
                     binding.bannerAdView.visibility = View.GONE
                 }
                 override fun onAdClicked() {}
-                override fun onLeftApplication() {}
-                override fun onReturnedToApplication() {}
                 override fun onImpression(impressionData: ImpressionData?) {}
             })
             binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
