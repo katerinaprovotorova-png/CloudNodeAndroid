@@ -64,6 +64,20 @@ Add a clearly visible home-screen action: **Добавить ссылку из �
 - Keep the standard 30-minute/250-MB temporary-user lifecycle separate.
 - Never accept an arbitrary VLESS link as proof of ownership. Never trust a user-supplied Marzban username.
 
+## Android/API route contract used by the current client implementation
+
+The Android client uses these authenticated routes for the administrator-linked mode:
+
+- `POST /api/v1/admin-link/import` with JSON `{"link":"<clipboard value>"}`. The API must validate the link against the configured CloudNode Marzban instance, bind the exact existing user to the device, and return `{"profile_link":"<canonical profile>","username":"<marzban username>"}`. Reject third-party links and arbitrary VLESS accounts.
+- `GET /api/v1/admin-link/status` returns `available`, `remaining_seconds`, `traffic_limit_bytes`, and `traffic_used_bytes`.
+- `POST /api/v1/admin-link/reward` is called only from the Yandex SDK `onRewarded` callback. It renews the already-bound Marzban user for 3600 seconds and a fresh 5 GB allowance. The username and profile identity remain unchanged. Usage-counter reset must target only the bound user and be safe against duplicate requests.
+- After a successful admin reward, the client uses the existing `POST /api/v1/session/start`, `GET /api/v1/vpn/profile`, `GET /api/v1/session/status`, and `POST /api/v1/session/stop` session routes.
+- `POST /api/v1/admin-link/revoke` is called only after the user confirms **Отказаться от доступа по ссылке**. It deletes only the exact Marzban user bound to that device and clears that binding. The Android app removes the corresponding local profile only after API success.
+
+Standard advertising access continues to use `POST /api/v1/access/reward` and `GET /api/v1/access/status`, with 30 minutes / 250 MB. It must never call the admin-link reward or revoke routes.
+
+These route names and response fields are now the Android client's expected contract. They still need to be implemented and tested in the isolated API on port 8082 before the new admin-link UI can be considered end-to-end complete. No production API or Marzban changes are authorized by this document.
+
 ## Safety and rollout boundaries
 
 - Do not alter the Telegram bot, its tariffs, payment logic, or bot database.
