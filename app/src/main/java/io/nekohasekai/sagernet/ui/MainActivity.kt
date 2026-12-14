@@ -98,9 +98,10 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoading = false
     private var rewardedAdLoadError: String? = null
 
-    // ✅ Боевые ID рекламы
-    private val BANNER_AD_UNIT_ID = "R-M-20422645-1"
-    private val REWARDED_AD_UNIT_ID = "R-M-20422645-2"
+    // Yandex demo ad units — temporary integration test only.
+    // Replace with production R-M IDs before publishing to the store.
+    private val BANNER_AD_UNIT_ID = "demo-banner-yandex"
+    private val REWARDED_AD_UNIT_ID = "demo-rewarded-yandex"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
