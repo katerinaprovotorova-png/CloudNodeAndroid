@@ -861,28 +861,49 @@ class MainActivity : ThemedActivity(),
     private fun startCloudNodeStatsPolling() {
         if (cloudNodeStatsJob != null) return
         cloudNodeStatsJob = lifecycleScope.launch(Dispatchers.IO) {
+            val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
             while (true) {
                 if (DataStore.serviceState.canStop) {
                     try {
-                        val dashboard = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                            .get("/api/v1/dashboard")
-                        val remainingSeconds = dashboard.optLong("session_remaining_seconds", 0L)
-                        val used = dashboard.optLong("traffic_used_bytes", 0L)
-                        val remaining = dashboard.optLong("traffic_remaining_bytes", 0L)
-                        val limit = dashboard.optLong("traffic_limit_bytes", 0L)
+                        // Keep Android in sync with the API's actual contract:
+                        // access/status supplies quota + grant expiry; session/status
+                        // supplies the active VPN session countdown. There is no /dashboard route.
+                        val access = api.get("/api/v1/access/status")
+                        val session = api.get("/api/v1/session/status")
+
+                        val accessAvailable = access.optBoolean("available", false)
+                        val sessionActive = session.optBoolean("active", false)
+                        val remainingSeconds = if (sessionActive) {
+                            session.optLong("remaining_seconds", access.optLong("remaining_seconds", 0L))
+                        } else {
+                            access.optLong("remaining_seconds", 0L)
+                        }.coerceAtLeast(0L)
+
+                        val limit = access.optLong("traffic_limit_bytes", 0L).coerceAtLeast(0L)
+                        val used = access.optLong("traffic_used_bytes", 0L).coerceAtLeast(0L)
+                        val remaining = (limit - used).coerceAtLeast(0L)
+
                         val timeText = if (remainingSeconds > 0L) {
                             val hours = remainingSeconds / 3600
                             val minutes = (remainingSeconds % 3600) / 60
                             val seconds = remainingSeconds % 60
                             if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин ${seconds} сек"
                         } else "Сеанс завершён"
+
                         val trafficText = if (limit > 0L) {
                             "Использовано: ${android.text.format.Formatter.formatFileSize(this@MainActivity, used)} / ${android.text.format.Formatter.formatFileSize(this@MainActivity, limit)}\nОсталось трафика: ${android.text.format.Formatter.formatFileSize(this@MainActivity, remaining)}"
                         } else "Трафик: ожидаем данные сервера"
+
                         runOnUiThread {
                             cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
+                            // Stop the Android VPN too when the server-side grant or
+                            // session expires / exhausts its quota.
+                            if ((!accessAvailable || !sessionActive) && DataStore.serviceState.canStop) {
+                                SagerNet.stopService()
+                            }
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        android.util.Log.w("CloudNodeStats", "Не удалось обновить статус доступа", e)
                         runOnUiThread {
                             cloudNodeHomeStats?.text = "Остаток времени и трафик: серверные данные временно недоступны"
                         }
