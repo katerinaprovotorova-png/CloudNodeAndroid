@@ -283,7 +283,13 @@ class MainActivity : ThemedActivity(),
             override fun onRewarded(reward: Reward) {
                 if (!rewardGranted) {
                     rewardGranted = true
-                    afterAd()
+                    android.util.Log.i("CloudNodeConnect", "STEP 1: Yandex rewarded callback received")
+                    // Always continue on Android's UI thread: the SDK callback must not
+                    // start UI work from a background thread.
+                    runOnUiThread {
+                        snackbar("Реклама просмотрена. Получаем доступ к VPN...").show()
+                        afterAd()
+                    }
                 }
             }
 
@@ -354,12 +360,17 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun startCloudNodeSession(isPremium: Boolean) {
-        snackbar("Подготовка VPN-сеанса...").show()
-        binding.fab.isEnabled = false
+        runOnUiThread {
+            snackbar("Подготовка VPN-сеанса...").show()
+            binding.fab.isEnabled = false
+        }
 
         lifecycleScope.launch(Dispatchers.IO) {
             val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+            var stage = "Подготовка запроса"
             try {
+                stage = "Регистрация устройства в CloudNode API"
+                android.util.Log.i("CloudNodeConnect", "STEP 2: $stage")
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                     ?: throw IllegalStateException("Не удалось определить устройство")
                 val pendingLink = api.ensureDeviceToken(deviceId)
@@ -370,21 +381,29 @@ class MainActivity : ThemedActivity(),
 
                 // A reward grant is created only after the ad SDK calls onRewarded.
                 if (!isPremium) {
+                    stage = "Выдача бесплатного доступа после рекламы"
+                    android.util.Log.i("CloudNodeConnect", "STEP 3: $stage")
                     api.post("/api/v1/access/reward")
                 }
 
+                stage = "Создание VPN-сеанса на сервере"
+                android.util.Log.i("CloudNodeConnect", "STEP 4: $stage")
                 val session = api.post("/api/v1/session/start")
                 if (!session.optBoolean("active", false)) {
                     throw IllegalStateException("Сервер не подтвердил запуск VPN-сеанса")
                 }
 
                 // The server owns Marzban provisioning and returns a short-lived profile.
+                stage = "Получение VPN-профиля"
+                android.util.Log.i("CloudNodeConnect", "STEP 5: $stage")
                 val profileResponse = api.get("/api/v1/vpn/profile")
                 val profileLink = profileResponse.optString("profile_link")
                 if (profileLink.isBlank()) {
                     throw IllegalStateException("Сервер не вернул VPN-профиль")
                 }
 
+                stage = "Проверка и импорт VPN-профиля"
+                android.util.Log.i("CloudNodeConnect", "STEP 6: $stage")
                 val beans = parseProxies(profileLink)
                 if (beans.isEmpty()) {
                     throw IllegalStateException("Не удалось разобрать VPN-профиль")
@@ -402,17 +421,19 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_premium", isPremium)
                     .apply()
 
+                android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
                 runOnUiThread {
                     binding.fab.isEnabled = true
                     snackbar("VPN-сеанс получен. Подключаем...").show()
                     connect.launch(null)
                 }
             } catch (e: Exception) {
+                android.util.Log.e("CloudNodeConnect", "FAILED at stage: $stage", e)
                 // Do not leave an API-side session running when profile retrieval or import fails.
                 try {
                     api.post("/api/v1/session/stop")
-                } catch (_: Exception) {
-                    // The server expires sessions independently if the device is offline.
+                } catch (stopError: Exception) {
+                    android.util.Log.w("CloudNodeConnect", "Could not stop failed API session", stopError)
                 }
                 premiumSessionPrefs.edit()
                     .putBoolean("api_session_active", false)
@@ -420,7 +441,11 @@ class MainActivity : ThemedActivity(),
                     .apply()
                 runOnUiThread {
                     binding.fab.isEnabled = true
-                    snackbar("Ошибка запуска VPN: ${e.readableMessage}").show()
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Не удалось подключить VPN")
+                        .setMessage("На каком этапе возникла ошибка:\n$stage\n\nПричина:\n${e.readableMessage}\n\nСделайте скриншот этого сообщения и пришлите его — по нему можно будет точно определить, что исправлять.")
+                        .setPositiveButton("Понятно", null)
+                        .show()
                 }
             }
         }
