@@ -34,7 +34,7 @@ import com.yandex.mobile.ads.common.AdError
 import com.yandex.mobile.ads.common.AdRequest
 import com.yandex.mobile.ads.common.AdRequestError
 import com.yandex.mobile.ads.common.ImpressionData
-import com.yandex.mobile.ads.common.MobileAds
+import com.yandex.mobile.ads.common.YandexAds
 import com.yandex.mobile.ads.rewarded.Reward
 import com.yandex.mobile.ads.rewarded.RewardedAd
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener
@@ -135,7 +135,7 @@ class MainActivity : ThemedActivity(),
         handleCloudNodeShortcut(intent)
 
         // ✅ Инициализация рекламы с естественным размером баннера
-        MobileAds.initialize(this) {
+        YandexAds.initialize(this) {
             val adWidthPx = resources.displayMetrics.widthPixels
             val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
             binding.bannerAdView.setAdSize(BannerAdSize.sticky(this, adWidthDp))
