@@ -32,10 +32,9 @@ import com.yandex.mobile.ads.banner.BannerAdEventListener
 import com.yandex.mobile.ads.banner.BannerAdSize
 import com.yandex.mobile.ads.common.AdError
 import com.yandex.mobile.ads.common.AdRequest
-import com.yandex.mobile.ads.common.AdRequestConfiguration
 import com.yandex.mobile.ads.common.AdRequestError
 import com.yandex.mobile.ads.common.ImpressionData
-import com.yandex.mobile.ads.common.MobileAds
+import com.yandex.mobile.ads.common.YandexAds
 import com.yandex.mobile.ads.rewarded.Reward
 import com.yandex.mobile.ads.rewarded.RewardedAd
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener
@@ -136,10 +135,10 @@ class MainActivity : ThemedActivity(),
         handleCloudNodeShortcut(intent)
 
         // ✅ Инициализация рекламы с естественным размером баннера
-        MobileAds.initialize(this) {
-            binding.bannerAdView.setAdUnitId(BANNER_AD_UNIT_ID)
-            val adWidthPx = resources.displayMetrics.widthPixels
-            binding.bannerAdView.setAdSize(BannerAdSize.stickySize(this, adWidthPx))
+        YandexAds.initialize(this) {
+            val density = resources.displayMetrics.density
+            val adWidthDp = (resources.displayMetrics.widthPixels / density).toInt()
+            binding.bannerAdView.setAdSize(BannerAdSize.sticky(this, adWidthDp))
 
             binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
                 override fun onAdLoaded() {
@@ -169,7 +168,7 @@ class MainActivity : ThemedActivity(),
                 override fun onReturnedToApplication() {}
                 override fun onImpression(impressionData: ImpressionData?) {}
             })
-            binding.bannerAdView.loadAd(AdRequest.Builder().build())
+            binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
             loadRewardedAd()
         }
 
@@ -247,25 +246,23 @@ class MainActivity : ThemedActivity(),
     private fun loadRewardedAd() {
         if (rewardedAd != null || rewardedAdLoading) return
         if (rewardedAdLoader == null) {
-            rewardedAdLoader = RewardedAdLoader(this).apply {
-                setAdLoadListener(object : RewardedAdLoadListener {
-                    override fun onAdLoaded(ad: RewardedAd) {
-                        rewardedAd = ad
-                        rewardedAdLoading = false
-                        rewardedAdLoadError = null
-                        android.util.Log.i("CloudNodeAds", "Rewarded ad loaded")
-                    }
-                    override fun onAdFailedToLoad(adRequestError: AdRequestError) {
-                        rewardedAdLoading = false
-                        rewardedAdLoadError = "код ${adRequestError.code}: ${adRequestError.description}"
-                        android.util.Log.e("CloudNodeAds", "Rewarded load failed: $rewardedAdLoadError")
-                    }
-                })
-            }
+            rewardedAdLoader = RewardedAdLoader(this)
         }
         rewardedAdLoading = true
-        val config = AdRequestConfiguration.Builder(REWARDED_AD_UNIT_ID).build()
-        rewardedAdLoader?.loadAd(config)
+        val request = AdRequest.Builder(REWARDED_AD_UNIT_ID).build()
+        rewardedAdLoader?.loadAd(request, object : RewardedAdLoadListener {
+            override fun onAdLoaded(ad: RewardedAd) {
+                rewardedAd = ad
+                rewardedAdLoading = false
+                rewardedAdLoadError = null
+                android.util.Log.i("CloudNodeAds", "Rewarded ad loaded")
+            }
+            override fun onAdFailedToLoad(adRequestError: AdRequestError) {
+                rewardedAdLoading = false
+                rewardedAdLoadError = "код ${adRequestError.code}: ${adRequestError.description}"
+                android.util.Log.e("CloudNodeAds", "Rewarded load failed: $rewardedAdLoadError")
+            }
+        })
     }
 
     private fun showRewardedAd(afterAd: () -> Unit) {
