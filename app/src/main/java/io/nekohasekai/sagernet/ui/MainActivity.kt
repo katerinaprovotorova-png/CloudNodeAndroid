@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -342,21 +343,22 @@ class MainActivity : ThemedActivity(),
             SagerNet.stopService()
             return
         }
-        // Бесплатный доступ: сначала подтверждённый просмотр рекламы,
-        // затем регистрация устройства и выдача пакета через CloudNode API.
-        // Проверка Premium/Telegram не должна блокировать рекламный сценарий.
-        showRewardedAd { fetchAndConnectTrial() }
+        if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
+            showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
+        } else {
+            showRewardedAd { fetchAndConnectTrial() }
+        }
     }
 
     private fun fetchAndConnectTrial() {
-        startCloudNodeSession(isPremium = false)
+        startCloudNodeSession(isPremium = false, adminLink = false)
     }
 
     private fun fetchAndConnectPremium() {
-        startCloudNodeSession(isPremium = true)
+        startCloudNodeSession(isPremium = true, adminLink = false)
     }
 
-    private fun startCloudNodeSession(isPremium: Boolean) {
+    private fun startCloudNodeSession(isPremium: Boolean, adminLink: Boolean = false) {
         runOnUiThread {
             snackbar("Подготовка VPN-сеанса...").show()
             binding.fab.isEnabled = false
@@ -376,9 +378,11 @@ class MainActivity : ThemedActivity(),
 
                 // A reward grant is created only after the ad SDK calls onRewarded.
                 if (!isPremium) {
-                    stage = "Выдача бесплатного доступа после рекламы"
+                    stage = if (adminLink) "Продление доступа администратора после рекламы"
+                        else "Выдача стандартного доступа после рекламы"
                     android.util.Log.i("CloudNodeConnect", "STEP 3: $stage")
-                    api.post("/api/v1/access/reward")
+                    if (adminLink) api.post("/api/v1/admin-link/reward")
+                    else api.post("/api/v1/access/reward")
                 }
 
                 stage = "Создание VPN-сеанса на сервере"
@@ -405,15 +409,29 @@ class MainActivity : ThemedActivity(),
                 }
 
                 val targetGroupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
-                GroupManager.clearGroup(targetGroupId)
-                val entity: ProxyEntity = ProfileManager.createProfile(targetGroupId, beans.first())
+                // Keep unrelated profiles and groups intact.
+                val savedAdminProfileId = if (adminLink) premiumSessionPrefs.getLong("admin_profile_id", 0L) else 0L
+                val entity: ProxyEntity = if (savedAdminProfileId > 0L) {
+                    ProfileManager.getProfile(savedAdminProfileId)
+                        ?: ProfileManager.createProfile(targetGroupId, beans.first()).also {
+                            premiumSessionPrefs.edit().putLong("admin_profile_id", it.id).apply()
+                        }
+                } else {
+                    ProfileManager.createProfile(targetGroupId, beans.first()).also {
+                        if (adminLink) premiumSessionPrefs.edit()
+                            .putLong("admin_profile_id", it.id)
+                            .putLong("admin_profile_group_id", targetGroupId)
+                            .apply()
+                    }
+                }
 
-                DataStore.selectedGroup = targetGroupId
+                DataStore.selectedGroup = entity.groupId
                 DataStore.selectedProxy = entity.id
                 DataStore.currentProfile = entity.id
                 premiumSessionPrefs.edit()
                     .putBoolean("api_session_active", true)
                     .putBoolean("api_session_premium", isPremium)
+                    .putBoolean("api_session_admin_link", adminLink)
                     .apply()
 
                 android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
@@ -433,6 +451,7 @@ class MainActivity : ThemedActivity(),
                 premiumSessionPrefs.edit()
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_premium", false)
+                    .putBoolean("api_session_admin_link", false)
                     .apply()
                 runOnUiThread {
                     binding.fab.isEnabled = true
@@ -461,6 +480,7 @@ class MainActivity : ThemedActivity(),
                 premiumSessionPrefs.edit()
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_premium", false)
+                    .putBoolean("api_session_admin_link", false)
                     .apply()
             }
         }
@@ -651,6 +671,7 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeHomeStatus: TextView? = null
     private var cloudNodeHomeStats: TextView? = null
     private var cloudNodeStatsJob: Job? = null
+    private var adminLinkActions: LinearLayout? = null
 
     private fun showCloudNodeHome() {
         binding.fragmentHolder.visibility = View.GONE
@@ -732,7 +753,20 @@ class MainActivity : ThemedActivity(),
             }
             page.addView(connectButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
-            ).apply { bottomMargin = dp(18) })
+            ).apply { bottomMargin = dp(10) })
+
+            val adminActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            adminActions.addView(actionButton("Добавить ссылку из буфера обмена", {
+                importAdminLinkFromClipboard()
+            }))
+            adminActions.addView(actionButton("Отказаться от доступа по ссылке", {
+                confirmAdminLinkRevocation()
+            }))
+            adminLinkActions = adminActions
+            page.addView(adminActions, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) })
+            refreshAdminLinkUi()
 
             val inviteButton = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -759,12 +793,8 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(actionButton("Подключить Premium", {
-                showRewardedAd {
-                    premiumSessionPrefs.edit()
-                        .putBoolean("open_telegram_after_vpn_connect", true)
-                        .apply()
-                    fetchAndConnectTrial()
-                }
+                // The ad only opens a path to Telegram; it does not grant Premium.
+                showRewardedAd { openCloudNodeTelegram() }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -789,6 +819,7 @@ class MainActivity : ThemedActivity(),
             ))
         }
         cloudNodeHomeView?.visibility = View.VISIBLE
+        refreshAdminLinkUi()
         cloudNodeHomeView?.bringToFront()
         // The CloudNode home screen replaces the legacy NekoBox controls.
         binding.fab.hide()
@@ -832,6 +863,98 @@ class MainActivity : ThemedActivity(),
     }
 
 
+    private fun refreshAdminLinkUi() {
+        val linked = premiumSessionPrefs.getBoolean("admin_link_active", false)
+        adminLinkActions?.visibility = View.VISIBLE
+        adminLinkActions?.getChildAt(0)?.visibility = if (linked) View.GONE else View.VISIBLE
+        adminLinkActions?.getChildAt(1)?.visibility = if (linked) View.VISIBLE else View.GONE
+    }
+
+    private fun importAdminLinkFromClipboard() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        val link = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        if (link.isBlank()) {
+            snackbar("Буфер обмена пуст. Скопируйте ссылку доступа и повторите.").show()
+            return
+        }
+        val supported = link.startsWith("vless://", true) || link.startsWith("vmess://", true) ||
+            link.startsWith("trojan://", true) || link.startsWith("https://", true)
+        if (!supported) {
+            snackbar("В буфере нет поддерживаемой VPN-ссылки.").show()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Добавить ссылку CloudNode")
+            .setMessage("Ссылка будет проверена в вашем CloudNode Marzban. Будет привязан только существующий пользователь.\n\nПродолжить?")
+            .setPositiveButton("Проверить и добавить") { _, _ ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                        val result = api.post("/api/v1/admin-link/import", JSONObject().put("link", link))
+                        val canonicalLink = result.optString("profile_link")
+                        if (canonicalLink.isBlank()) throw IllegalStateException("Сервер не вернул проверенный VPN-профиль")
+                        val beans = parseProxies(canonicalLink)
+                        if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый профиль")
+                        val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
+                        val profile = ProfileManager.createProfile(groupId, beans.first())
+                        premiumSessionPrefs.edit()
+                            .putBoolean("admin_link_active", true)
+                            .putString("admin_link_username", result.optString("username"))
+                            .putLong("admin_profile_id", profile.id)
+                            .putLong("admin_profile_group_id", groupId)
+                            .putBoolean("api_session_active", false)
+                            .apply()
+                        DataStore.selectedGroup = groupId
+                        DataStore.selectedProxy = profile.id
+                        DataStore.currentProfile = profile.id
+                        runOnUiThread {
+                            refreshAdminLinkUi()
+                            snackbar("Ссылка подтверждена. Для подключения посмотрите рекламу: 1 час и 5 ГБ.").show()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { snackbar("Не удалось добавить ссылку: ${e.readableMessage}").show() }
+                    }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun confirmAdminLinkRevocation() {
+        if (!premiumSessionPrefs.getBoolean("admin_link_active", false)) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Отказаться от доступа по ссылке?")
+            .setMessage("Будет удалён именно привязанный пользователь из CloudNode Marzban. Продолжить?")
+            .setNegativeButton("Оставить доступ", null)
+            .setPositiveButton("Отказаться и удалить") { _, _ ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                        api.post("/api/v1/admin-link/revoke")
+                        val profileId = premiumSessionPrefs.getLong("admin_profile_id", 0L)
+                        val groupId = premiumSessionPrefs.getLong("admin_profile_group_id", 0L)
+                        if (profileId > 0L && groupId > 0L) ProfileManager.deleteProfile(groupId, profileId)
+                        premiumSessionPrefs.edit()
+                            .putBoolean("admin_link_active", false)
+                            .remove("admin_link_username")
+                            .remove("admin_profile_id")
+                            .remove("admin_profile_group_id")
+                            .putBoolean("api_session_active", false)
+                            .putBoolean("api_session_admin_link", false)
+                            .apply()
+                        runOnUiThread {
+                            refreshAdminLinkUi()
+                            snackbar("Доступ по ссылке отключён.").show()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { snackbar("Не удалось отказаться от доступа: ${e.readableMessage}").show() }
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun openCloudNodeTelegram() {
         val telegramUri = Uri.parse("tg://resolve?domain=CloudNodeBot&start=from_app_android")
         try {
@@ -867,12 +990,11 @@ class MainActivity : ThemedActivity(),
             val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
             while (true) {
                 val apiSessionTracked = premiumSessionPrefs.getBoolean("api_session_active", false)
-                if (DataStore.serviceState.canStop || apiSessionTracked) {
+                val adminLinked = premiumSessionPrefs.getBoolean("admin_link_active", false)
+                if (DataStore.serviceState.canStop || apiSessionTracked || adminLinked) {
                     try {
-                        // Keep Android in sync with the API's actual contract:
-                        // access/status supplies quota + grant expiry; session/status
-                        // supplies the active VPN session countdown. There is no /dashboard route.
-                        val access = api.get("/api/v1/access/status")
+                        val access = if (adminLinked) api.get("/api/v1/admin-link/status")
+                            else api.get("/api/v1/access/status")
                         val session = api.get("/api/v1/session/status")
 
                         val accessAvailable = access.optBoolean("available", false)
@@ -903,17 +1025,14 @@ class MainActivity : ThemedActivity(),
                             // The backend is authoritative. If the grant or its session
                             // expired while the app was in background, stop the local
                             // Android tunnel immediately after the next status refresh.
-                            if (!accessAvailable || !sessionActive) {
+                            if ((!accessAvailable || !sessionActive) && apiSessionTracked) {
                                 if (!premiumSessionPrefs.getBoolean("api_session_premium", false)) {
                                     premiumSessionPrefs.edit()
                                         .putBoolean("free_access_expired_prompt_pending", true)
                                         .apply()
                                 }
-                                if (DataStore.serviceState.canStop) {
-                                    SagerNet.stopService()
-                                } else {
-                                    showFreeAccessExpiredDialogIfNeeded()
-                                }
+                                if (DataStore.serviceState.canStop) SagerNet.stopService()
+                                else showFreeAccessExpiredDialogIfNeeded()
                             }
                         }
                     } catch (e: Exception) {
@@ -938,10 +1057,19 @@ class MainActivity : ThemedActivity(),
 
         MaterialAlertDialogBuilder(this)
             .setTitle("Бесплатный доступ завершён")
-            .setMessage("30 минут или 250 МБ бесплатного доступа закончились. Чтобы продолжить пользоваться VPN, посмотрите новую короткую рекламу.")
+             .setMessage(
+                if (premiumSessionPrefs.getBoolean("admin_link_active", false))
+                    "Час доступа или 5 ГБ закончились. Пользователь CloudNode сохранён. Чтобы продолжить, посмотрите новую рекламу."
+                else
+                    "30 минут или 250 МБ бесплатного доступа закончились. Чтобы продолжить пользоваться VPN, посмотрите новую короткую рекламу."
+            )
             .setCancelable(false)
             .setPositiveButton("Посмотреть рекламу") { _, _ ->
-                showRewardedAd { fetchAndConnectTrial() }
+                if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
+                    showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
+                } else {
+                    showRewardedAd { fetchAndConnectTrial() }
+                }
             }
             .setNegativeButton("Позже", null)
             .show()
