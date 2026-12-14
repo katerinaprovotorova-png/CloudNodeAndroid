@@ -342,13 +342,10 @@ class MainActivity : ThemedActivity(),
             SagerNet.stopService()
             return
         }
-        checkPaidStatus { isPaid ->
-            if (isPaid) {
-                fetchAndConnectPremium()
-            } else {
-                showRewardedAd { fetchAndConnectTrial() }
-            }
-        }
+        // Бесплатный доступ: сначала подтверждённый просмотр рекламы,
+        // затем регистрация устройства и выдача пакета через CloudNode API.
+        // Проверка Premium/Telegram не должна блокировать рекламный сценарий.
+        showRewardedAd { fetchAndConnectTrial() }
     }
 
     private fun fetchAndConnectTrial() {
@@ -373,11 +370,9 @@ class MainActivity : ThemedActivity(),
                 android.util.Log.i("CloudNodeConnect", "STEP 2: $stage")
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                     ?: throw IllegalStateException("Не удалось определить устройство")
-                val pendingLink = api.ensureDeviceToken(deviceId)
-
-                if (pendingLink != null) {
-                    runOnUiThread { showTelegramLinkDialog(pendingLink) }
-                }
+                // Free ad access registers this installation only.
+                // Telegram linking is reserved for the separately paid Premium flow.
+                api.ensureDeviceToken(deviceId)
 
                 // A reward grant is created only after the ad SDK calls onRewarded.
                 if (!isPremium) {
