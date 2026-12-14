@@ -863,7 +863,8 @@ class MainActivity : ThemedActivity(),
         cloudNodeStatsJob = lifecycleScope.launch(Dispatchers.IO) {
             val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
             while (true) {
-                if (DataStore.serviceState.canStop) {
+                val apiSessionTracked = premiumSessionPrefs.getBoolean("api_session_active", false)
+                if (DataStore.serviceState.canStop || apiSessionTracked) {
                     try {
                         // Keep Android in sync with the API's actual contract:
                         // access/status supplies quota + grant expiry; session/status
@@ -896,10 +897,20 @@ class MainActivity : ThemedActivity(),
 
                         runOnUiThread {
                             cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
-                            // Stop the Android VPN too when the server-side grant or
-                            // session expires / exhausts its quota.
-                            if ((!accessAvailable || !sessionActive) && DataStore.serviceState.canStop) {
-                                SagerNet.stopService()
+                            // The backend is authoritative. If the grant or its session
+                            // expired while the app was in background, stop the local
+                            // Android tunnel immediately after the next status refresh.
+                            if (!accessAvailable || !sessionActive) {
+                                if (!premiumSessionPrefs.getBoolean("api_session_premium", false)) {
+                                    premiumSessionPrefs.edit()
+                                        .putBoolean("free_access_expired_prompt_pending", true)
+                                        .apply()
+                                }
+                                if (DataStore.serviceState.canStop) {
+                                    SagerNet.stopService()
+                                } else {
+                                    showFreeAccessExpiredDialogIfNeeded()
+                                }
                             }
                         }
                     } catch (e: Exception) {
@@ -912,6 +923,25 @@ class MainActivity : ThemedActivity(),
                 delay(5_000)
             }
         }
+    }
+
+    private fun showFreeAccessExpiredDialogIfNeeded() {
+        if (isFinishing || isDestroyed ||
+            !premiumSessionPrefs.getBoolean("free_access_expired_prompt_pending", false)) return
+
+        premiumSessionPrefs.edit()
+            .putBoolean("free_access_expired_prompt_pending", false)
+            .apply()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Бесплатный доступ завершён")
+            .setMessage("30 минут или 250 МБ бесплатного доступа закончились. Чтобы продолжить пользоваться VPN, посмотрите новую короткую рекламу.")
+            .setCancelable(false)
+            .setPositiveButton("Посмотреть рекламу") { _, _ ->
+                showRewardedAd { fetchAndConnectTrial() }
+            }
+            .setNegativeButton("Позже", null)
+            .show()
     }
 
     private fun showCloudNodeStats() {
@@ -940,6 +970,10 @@ class MainActivity : ThemedActivity(),
         } else {
             "○  VPN не подключён"
         }
+        cloudNodeHomeStatus?.setTextColor(
+            if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
+            else android.graphics.Color.WHITE
+        )
 
         if (state == BaseService.State.Connected &&
             premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
@@ -952,6 +986,9 @@ class MainActivity : ThemedActivity(),
             premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
             premiumSessionPrefs.edit().remove("premium_session_expired").apply()
             showPremiumSessionLimitDialog()
+        }
+        if (state == BaseService.State.Stopped) {
+            showFreeAccessExpiredDialogIfNeeded()
         }
 
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
@@ -1015,6 +1052,7 @@ class MainActivity : ThemedActivity(),
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
         startCloudNodeStatsPolling()
+        window.decorView.post { showFreeAccessExpiredDialogIfNeeded() }
     }
 
     override fun onStop() {
