@@ -837,7 +837,11 @@ class MainActivity : ThemedActivity(),
             }
             R.id.nav_watch_ad -> {
                 binding.drawerLayout.closeDrawers()
-                showRewardedAd { fetchAndConnectTrial() }
+                if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
+                    showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
+                } else {
+                    showRewardedAd { fetchAndConnectTrial() }
+                }
                 return true
             }
             R.id.nav_buy_premium -> {
