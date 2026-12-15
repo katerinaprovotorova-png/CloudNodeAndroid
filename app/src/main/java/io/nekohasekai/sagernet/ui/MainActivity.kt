@@ -99,10 +99,9 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoading = false
     private var rewardedAdLoadError: String? = null
 
-    // Yandex demo ad units — temporary integration test only.
-    // Replace with production R-M IDs before publishing to the store.
-    private val BANNER_AD_UNIT_ID = "demo-banner-yandex"
-    private val REWARDED_AD_UNIT_ID = "demo-rewarded-yandex"
+    // Production Yandex ad units for CloudNode app 20422645.
+    private val BANNER_AD_UNIT_ID = "R-M-20422645-1"
+    private val REWARDED_AD_UNIT_ID = "R-M-20422645-2"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -343,10 +342,16 @@ class MainActivity : ThemedActivity(),
             SagerNet.stopService()
             return
         }
-        if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
-            showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
-        } else {
-            showRewardedAd { fetchAndConnectTrial() }
+        // Premium users connect directly; free/admin access still requires a
+        // confirmed rewarded-ad callback before the server grants access.
+        checkPaidStatus { isPaid ->
+            if (isPaid) {
+                fetchAndConnectPremium()
+            } else if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
+                showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
+            } else {
+                showRewardedAd { fetchAndConnectTrial() }
+            }
         }
     }
 
@@ -435,6 +440,8 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_active", true)
                     .putBoolean("api_session_premium", isPremium)
                     .putBoolean("api_session_admin_link", adminLink)
+                    .putBoolean("premium_access_confirmed", isPremium)
+                    .putBoolean("cloudnode_access_tracking", true)
                     .apply()
 
                 android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
@@ -455,6 +462,7 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_premium", false)
                     .putBoolean("api_session_admin_link", false)
+                    .putBoolean("premium_access_confirmed", false)
                     .apply()
                 runOnUiThread {
                     binding.fab.isEnabled = true
@@ -675,6 +683,7 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeHomeStats: TextView? = null
     private var cloudNodeStatsJob: Job? = null
     private var adminLinkActions: LinearLayout? = null
+    private var cloudNodeHomeConnectButton: LinearLayout? = null
 
     private fun showCloudNodeHome() {
         binding.fragmentHolder.visibility = View.GONE
@@ -754,6 +763,7 @@ class MainActivity : ThemedActivity(),
                     alpha = 0.9f
                 })
             }
+            cloudNodeHomeConnectButton = connectButton
             page.addView(connectButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
             ).apply { bottomMargin = dp(10) })
@@ -935,6 +945,8 @@ class MainActivity : ThemedActivity(),
             .setMessage("Будет удалён именно привязанный пользователь из CloudNode Marzban. Продолжить?")
             .setNegativeButton("Оставить доступ", null)
             .setPositiveButton("Отказаться и удалить") { _, _ ->
+                // Stop the local tunnel before the server deletes the linked user.
+                if (DataStore.serviceState.canStop) SagerNet.stopService()
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
                         val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
@@ -999,13 +1011,21 @@ class MainActivity : ThemedActivity(),
             while (true) {
                 val apiSessionTracked = premiumSessionPrefs.getBoolean("api_session_active", false)
                 val adminLinked = premiumSessionPrefs.getBoolean("admin_link_active", false)
-                if (DataStore.serviceState.canStop || apiSessionTracked || adminLinked) {
+                val premiumTracked = premiumSessionPrefs.getBoolean("api_session_premium", false)
+                if (api.hasDeviceToken() && (premiumSessionPrefs.getBoolean("cloudnode_access_tracking", false) || adminLinked)) {
                     try {
-                        val access = if (adminLinked) api.get("/api/v1/admin-link/status")
-                            else api.get("/api/v1/access/status")
+                        val access = when {
+                            adminLinked -> api.get("/api/v1/admin-link/status")
+                            premiumTracked -> api.get("/api/v1/account/status")
+                            else -> api.get("/api/v1/access/status")
+                        }
                         val session = api.get("/api/v1/session/status")
 
-                        val accessAvailable = access.optBoolean("available", false)
+                        val accessAvailable = if (premiumTracked) {
+                            access.optBoolean("premium", false)
+                        } else {
+                            access.optBoolean("available", false)
+                        }
                         val sessionActive = session.optBoolean("active", false)
                         val remainingSeconds = if (sessionActive) {
                             session.optLong("remaining_seconds", access.optLong("remaining_seconds", 0L))
@@ -1033,14 +1053,19 @@ class MainActivity : ThemedActivity(),
                             // The backend is authoritative. If the grant or its session
                             // expired while the app was in background, stop the local
                             // Android tunnel immediately after the next status refresh.
-                            if ((!accessAvailable || !sessionActive) && apiSessionTracked) {
-                                if (!premiumSessionPrefs.getBoolean("api_session_premium", false)) {
+                            val grantExpired = !accessAvailable || !sessionActive ||
+                                remainingSeconds <= 0L || (limit > 0L && remaining <= 0L)
+                            // The server may expire access while the app is in the background.
+                            // Stop only a tunnel that is actually connected; an idle app
+                            // must retain the ability to show current remaining access.
+                            if (grantExpired && apiSessionTracked &&
+                                DataStore.serviceState == BaseService.State.Connected) {
+                                if (!premiumTracked) {
                                     premiumSessionPrefs.edit()
                                         .putBoolean("free_access_expired_prompt_pending", true)
                                         .apply()
                                 }
-                                if (DataStore.serviceState.canStop) SagerNet.stopService()
-                                else showFreeAccessExpiredDialogIfNeeded()
+                                SagerNet.stopService()
                             }
                         }
                     } catch (e: Exception) {
@@ -1113,6 +1138,34 @@ class MainActivity : ThemedActivity(),
             if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
             else android.graphics.Color.WHITE
         )
+        val connectTitle = cloudNodeHomeConnectButton?.getChildAt(0) as? TextView
+        val connectSubtitle = cloudNodeHomeConnectButton?.getChildAt(1) as? TextView
+        when (state) {
+            BaseService.State.Connected -> {
+                connectTitle?.text = "Отключить VPN"
+                connectSubtitle?.text = "VPN работает — нажмите, чтобы отключить"
+                cloudNodeHomeConnectButton?.isEnabled = true
+                cloudNodeHomeConnectButton?.alpha = 1f
+            }
+            BaseService.State.Connecting -> {
+                connectTitle?.text = "Подключение..."
+                connectSubtitle?.text = "Подождите, устанавливаем соединение"
+                cloudNodeHomeConnectButton?.isEnabled = false
+                cloudNodeHomeConnectButton?.alpha = 0.75f
+            }
+            BaseService.State.Stopping -> {
+                connectTitle?.text = "Отключение..."
+                connectSubtitle?.text = "Завершаем VPN-сеанс"
+                cloudNodeHomeConnectButton?.isEnabled = false
+                cloudNodeHomeConnectButton?.alpha = 0.75f
+            }
+            else -> {
+                connectTitle?.text = "Подключить VPN"
+                connectSubtitle?.text = "Посмотрите короткую рекламу для бесплатного подключения"
+                cloudNodeHomeConnectButton?.isEnabled = true
+                cloudNodeHomeConnectButton?.alpha = 1f
+            }
+        }
 
         if (state == BaseService.State.Connected &&
             premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
