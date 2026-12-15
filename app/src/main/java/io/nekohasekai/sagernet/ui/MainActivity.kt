@@ -1088,19 +1088,52 @@ class MainActivity : ThemedActivity(),
                 val pendingLink = api.ensureDeviceToken(deviceId)
                 if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
                 val response = api.post("/api/v1/referral/link")
-                val inviteUrl = response.optString("invite_url")
+                val inviteUrl = response.optString("invite_url").trim()
                 if (inviteUrl.isBlank()) throw IllegalStateException("Сервер не вернул ссылку приглашения")
-                runOnUiThread {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "Попробуй CloudNode — VPN в один клик: $inviteUrl")
-                    }
-                    startActivity(Intent.createChooser(share, "Пригласить друга"))
-                }
+                runOnUiThread { showCloudNodeInviteDialog(inviteUrl) }
             } catch (e: Exception) {
                 runOnUiThread { snackbar("Не удалось получить ссылку приглашения: ${e.readableMessage}").show() }
             }
         }
+    }
+
+    private fun showCloudNodeInviteDialog(inviteUrl: String) {
+        if (isFinishing || isDestroyed) return
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, (8 * resources.displayMetrics.density).toInt())
+        }
+        content.addView(TextView(this).apply {
+            text = "Отправьте эту одноразовую ссылку другу. После её активации ему будет доступно 1 час и 750 МБ при следующем подключении."
+            textSize = 14f
+            setTextColor(android.graphics.Color.WHITE)
+        })
+        content.addView(android.widget.TextView(this).apply {
+            text = inviteUrl
+            textSize = 14f
+            setTextIsSelectable(true)
+            setTextColor(android.graphics.Color.rgb(120, 180, 255))
+            setPadding(0, (14 * resources.displayMetrics.density).toInt(), 0, 0)
+        })
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Приглашение CloudNode")
+            .setView(content)
+            .setPositiveButton("Скопировать") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(
+                    android.content.ClipData.newPlainText("CloudNode — приглашение", inviteUrl)
+                )
+                snackbar("Ссылка приглашения скопирована.").show()
+            }
+            .setNeutralButton("Поделиться") { _, _ ->
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "Попробуй CloudNode — VPN в один клик: $inviteUrl")
+                }
+                startActivity(Intent.createChooser(share, "Пригласить друга"))
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     /**
