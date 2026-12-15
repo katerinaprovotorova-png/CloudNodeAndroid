@@ -116,9 +116,6 @@ class MainActivity : ThemedActivity(),
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Remove the legacy deferred Telegram flag; Premium now opens Telegram
-        // directly after the rewarded-ad completion callback.
-        premiumSessionPrefs.edit().remove("open_telegram_after_vpn_connect").apply()
 
         binding = LayoutMainBinding.inflate(layoutInflater)
         binding.fab.initProgress(binding.fabProgress)
@@ -621,6 +618,7 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_admin_link", adminLink)
                     .putBoolean("premium_access_confirmed", isPremium)
                     .putBoolean("cloudnode_access_tracking", true)
+                    .putBoolean("open_telegram_after_vpn_connect", isPremium)
                     .apply()
 
                 android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
@@ -991,9 +989,8 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(actionButton("Подключить Premium", {
-                // The ad is only the route to Telegram. It must never create
-                // a free VPN grant or make Telegram depend on a successful VPN connection.
-                showRewardedAd { openCloudNodeTelegram() }
+                // Watch the ad, establish the VPN tunnel, then open Telegram.
+                showRewardedAd { fetchAndConnectPremium() }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1045,9 +1042,9 @@ class MainActivity : ThemedActivity(),
             }
             R.id.nav_buy_premium -> {
                 binding.drawerLayout.closeDrawers()
-                // Premium is purchased only in Telegram. The rewarded ad only
-                // provides the route to Telegram; it never grants Premium access.
-                showRewardedAd { openCloudNodeTelegram() }
+                // Premium is purchased only in Telegram. Connect VPN first so
+                // Telegram can be reached even when the device has no other route.
+                showRewardedAd { fetchAndConnectPremium() }
                 return true
             }
             R.id.nav_donate -> {
@@ -1448,6 +1445,18 @@ class MainActivity : ThemedActivity(),
                 cloudNodeHomeConnectButton?.isEnabled = true
                 cloudNodeHomeConnectButton?.alpha = 1f
             }
+        }
+
+        if (state == BaseService.State.Connected &&
+            premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
+            premiumSessionPrefs.edit().putBoolean("open_telegram_after_vpn_connect", false).apply()
+            openCloudNodeTelegram()
+        }
+
+        if (state == BaseService.State.Stopped &&
+            premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
+            premiumSessionPrefs.edit().putBoolean("open_telegram_after_vpn_connect", false).apply()
+            snackbar("VPN не подключился. Telegram не открыт. Повторите подключение.").show()
         }
 
         if (state == BaseService.State.Stopped &&
