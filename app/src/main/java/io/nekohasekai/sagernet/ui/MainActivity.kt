@@ -329,6 +329,9 @@ class MainActivity : ThemedActivity(),
 
     private fun handleCloudNodeConnectClick() {
         if (DataStore.serviceState.canStop) {
+            // Notify the isolated API immediately; the local tunnel must stop
+            // even if the API is temporarily unreachable.
+            stopCloudNodeSession()
             SagerNet.stopService()
             return
         }
@@ -1202,6 +1205,9 @@ class MainActivity : ThemedActivity(),
                                         .putBoolean("free_access_expired_prompt_pending", true)
                                         .apply()
                                 }
+                                // The API status check has detected expiry or traffic exhaustion.
+                                // End the server session before stopping the local tunnel.
+                                stopCloudNodeSession()
                                 SagerNet.stopService()
                             }
                         }
