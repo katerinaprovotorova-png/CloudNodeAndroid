@@ -391,11 +391,6 @@ class MainActivity : ThemedActivity(),
             link.startsWith("cloudnode://", ignoreCase = true)
 
         if (isCloudNodeLink) {
-            premiumSessionPrefs.edit()
-                .putBoolean("external_profile_active", false)
-                .putBoolean("external_profile_access_confirmed", false)
-                .remove("premium_session_expires_at")
-                .apply()
             importAdminLinkFromClipboard(link)
         } else {
             importExternalProfileFromClipboard(link)
