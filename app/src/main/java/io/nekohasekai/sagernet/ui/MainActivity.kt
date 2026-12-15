@@ -213,10 +213,8 @@ class MainActivity : ThemedActivity(),
             try {
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                     ?: throw IllegalStateException("Не удалось определить устройство")
-                val pendingLink = api.ensureDeviceToken(deviceId)
-                if (pendingLink != null) {
-                    runOnUiThread { showTelegramLinkDialog(pendingLink) }
-                }
+                // Device registration is silent; free access never requires Telegram linking.
+                api.ensureDeviceToken(deviceId)
 
                 val account = api.get("/api/v1/account/status")
                 val isPaid = account.optBoolean("premium", false)
@@ -230,23 +228,6 @@ class MainActivity : ThemedActivity(),
                 }
             }
         }
-    }
-
-    private fun showTelegramLinkDialog(response: JSONObject) {
-        if (isFinishing || isDestroyed) return
-        val code = response.optString("code")
-        val instructions = response.optString(
-            "instructions",
-            "Откройте CloudNode Bot в Telegram и выполните привязку устройства."
-        )
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Привязка Telegram")
-            .setMessage("$instructions\n\nКод устройства: $code")
-            .setPositiveButton("Открыть Telegram") { _, _ ->
-                launchCustomTab("https://t.me/CloudNodeBot?start=link_$code")
-            }
-            .setNegativeButton("Позже", null)
-            .show()
     }
 
         // ================= РЕКЛАМА =================
@@ -911,7 +892,7 @@ class MainActivity : ThemedActivity(),
                 background = rounded(android.graphics.Color.rgb(37, 53, 77), 14)
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { showRewardedAd { requestCloudNodeInviteLink() } }
+                setOnClickListener { requestCloudNodeInviteLink() }
                 addView(label("Пригласить друга", 15f, android.graphics.Color.rgb(220, 232, 248), true).apply {
                     gravity = android.view.Gravity.CENTER
                 })
@@ -1022,8 +1003,8 @@ class MainActivity : ThemedActivity(),
                 val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                     ?: throw IllegalStateException("Не удалось определить устройство")
-                val pendingLink = api.ensureDeviceToken(deviceId)
-                if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
+                // Device registration is silent; Telegram is reserved for Premium.
+                api.ensureDeviceToken(deviceId)
                 val result = api.post(
                     "/api/v1/admin-link/import",
                     JSONObject()
@@ -1118,50 +1099,20 @@ class MainActivity : ThemedActivity(),
                 )
                 val inviteUrl = response.optString("invite_url").trim()
                 if (inviteUrl.isBlank()) throw IllegalStateException("Сервер не вернул ссылку приглашения")
-                runOnUiThread { showCloudNodeInviteDialog(inviteUrl) }
+                runOnUiThread { shareCloudNodeInvite(inviteUrl) }
             } catch (e: Exception) {
                 runOnUiThread { snackbar("Не удалось получить ссылку приглашения: ${e.readableMessage}").show() }
             }
         }
     }
 
-    private fun showCloudNodeInviteDialog(inviteUrl: String) {
+    private fun shareCloudNodeInvite(inviteUrl: String) {
         if (isFinishing || isDestroyed) return
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, (8 * resources.displayMetrics.density).toInt())
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "Попробуй CloudNode — VPN в один клик: $inviteUrl")
         }
-        content.addView(TextView(this).apply {
-            text = "Отправьте эту одноразовую ссылку другу. Если он ранее не пользовался CloudNode и впервые успешно подключится к VPN, вам будет начислен бонус: 1 час и 750 МБ. Друг получает обычный доступ и сам выбирает способ подключения."
-            textSize = 14f
-            setTextColor(android.graphics.Color.WHITE)
-        })
-        content.addView(android.widget.TextView(this).apply {
-            text = inviteUrl
-            textSize = 14f
-            setTextIsSelectable(true)
-            setTextColor(android.graphics.Color.rgb(120, 180, 255))
-            setPadding(0, (14 * resources.displayMetrics.density).toInt(), 0, 0)
-        })
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Приглашение CloudNode")
-            .setView(content)
-            .setPositiveButton("Скопировать") { _, _ ->
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(
-                    android.content.ClipData.newPlainText("CloudNode — приглашение", inviteUrl)
-                )
-                snackbar("Ссылка приглашения скопирована.").show()
-            }
-            .setNeutralButton("Поделиться") { _, _ ->
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "Попробуй CloudNode — VPN в один клик: $inviteUrl")
-                }
-                startActivity(Intent.createChooser(share, "Пригласить друга"))
-            }
-            .setNegativeButton("Закрыть", null)
-            .show()
+        startActivity(Intent.createChooser(share, "Пригласить друга"))
     }
 
     /**
@@ -1191,7 +1142,7 @@ class MainActivity : ThemedActivity(),
                     val expiresAt = premiumSessionPrefs.getLong("premium_session_expires_at", 0L)
                     val remainingSeconds = ((expiresAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
                     val timeText = if (expiresAt > 0L) {
-                        "${remainingSeconds / 60} мин ${remainingSeconds % 60} сек"
+                        "${remainingSeconds / 60} мин"
                     } else {
                         "подключение ещё не запущено"
                     }
@@ -1227,8 +1178,7 @@ class MainActivity : ThemedActivity(),
                         val timeText = if (remainingSeconds > 0L) {
                             val hours = remainingSeconds / 3600
                             val minutes = (remainingSeconds % 3600) / 60
-                            val seconds = remainingSeconds % 60
-                            if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин ${seconds} сек"
+                            if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин"
                         } else "Сеанс завершён"
 
                         val trafficText = if (limit > 0L) {
