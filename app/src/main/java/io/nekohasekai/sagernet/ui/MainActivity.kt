@@ -507,6 +507,7 @@ class MainActivity : ThemedActivity(),
         lifecycleScope.launch(Dispatchers.IO) {
             val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
             var stage = "Подготовка запроса"
+            var apiSessionStarted = false
             try {
                 stage = "Регистрация устройства в CloudNode API"
                 android.util.Log.i("CloudNodeConnect", "STEP 2: $stage")
@@ -542,6 +543,14 @@ class MainActivity : ThemedActivity(),
                 if (!session.optBoolean("active", false)) {
                     throw IllegalStateException("Сервер не подтвердил запуск VPN-сеанса")
                 }
+                // Persist cleanup responsibility immediately after the server confirms
+                // session creation, before profile download/parsing can fail.
+                apiSessionStarted = true
+                premiumSessionPrefs.edit()
+                    .putBoolean("api_session_active", true)
+                    .putBoolean("api_session_premium", isPremium)
+                    .putBoolean("api_session_admin_link", adminLink)
+                    .apply()
 
                 // The server owns Marzban provisioning and returns a short-lived profile.
                 stage = "Получение VPN-профиля"
@@ -599,15 +608,18 @@ class MainActivity : ThemedActivity(),
             } catch (e: Exception) {
                 android.util.Log.e("CloudNodeConnect", "FAILED at stage: $stage", e)
                 // Do not leave an API-side session running when profile retrieval or import fails.
+                // If stop cannot be confirmed, preserve the marker so status polling retries it.
+                var stopConfirmed = false
                 try {
                     api.post("/api/v1/session/stop")
+                    stopConfirmed = true
                 } catch (stopError: Exception) {
-                    android.util.Log.w("CloudNodeConnect", "Could not stop failed API session", stopError)
+                    android.util.Log.w("CloudNodeConnect", "Could not stop failed API session; cleanup will be retried", stopError)
                 }
                 premiumSessionPrefs.edit()
-                    .putBoolean("api_session_active", false)
-                    .putBoolean("api_session_premium", false)
-                    .putBoolean("api_session_admin_link", false)
+                    .putBoolean("api_session_active", apiSessionStarted && !stopConfirmed)
+                    .putBoolean("api_session_premium", apiSessionStarted && !stopConfirmed && isPremium)
+                    .putBoolean("api_session_admin_link", apiSessionStarted && !stopConfirmed && adminLink)
                     .putBoolean("premium_access_confirmed", false)
                     .apply()
                 runOnUiThread {
