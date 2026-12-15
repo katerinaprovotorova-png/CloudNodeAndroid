@@ -99,6 +99,15 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoading = false
     private var rewardedAdLoadError: String? = null
 
+    // Access origin is explicit in every API request. The server remains the
+    // authority and must validate the origin against the authenticated grant.
+    private enum class CloudNodeAccessSource(val apiValue: String) {
+        ANDROID_AD("android_ad"),
+        TELEGRAM_PREMIUM("telegram_premium"),
+        INVITE("invite"),
+        ADMIN_LINK("admin_link")
+    }
+
     // Production Yandex ad units for CloudNode app 20422645.
     private val BANNER_AD_UNIT_ID = "demo-banner-yandex"
     private val REWARDED_AD_UNIT_ID = "demo-rewarded-yandex"
@@ -484,18 +493,29 @@ class MainActivity : ThemedActivity(),
                 // Telegram linking is reserved for the separately paid Premium flow.
                 api.ensureDeviceToken(deviceId)
 
+                val accessSource = when {
+                    isPremium -> CloudNodeAccessSource.TELEGRAM_PREMIUM
+                    adminLink -> CloudNodeAccessSource.ADMIN_LINK
+                    else -> CloudNodeAccessSource.ANDROID_AD
+                }
+
                 // A reward grant is created only after the ad SDK calls onRewarded.
+                // The source is sent explicitly; the API must validate it server-side.
                 if (!isPremium) {
                     stage = if (adminLink) "Продление доступа администратора после рекламы"
                         else "Выдача стандартного доступа после рекламы"
                     android.util.Log.i("CloudNodeConnect", "STEP 3: $stage")
-                    if (adminLink) api.post("/api/v1/admin-link/reward")
-                    else api.post("/api/v1/access/reward")
+                    val rewardRequest = JSONObject().put("access_source", accessSource.apiValue)
+                    if (adminLink) api.post("/api/v1/admin-link/reward", rewardRequest)
+                    else api.post("/api/v1/access/reward", rewardRequest)
                 }
 
                 stage = "Создание VPN-сеанса на сервере"
                 android.util.Log.i("CloudNodeConnect", "STEP 4: $stage")
-                val session = api.post("/api/v1/session/start")
+                val session = api.post(
+                    "/api/v1/session/start",
+                    JSONObject().put("access_source", accessSource.apiValue)
+                )
                 if (!session.optBoolean("active", false)) {
                     throw IllegalStateException("Сервер не подтвердил запуск VPN-сеанса")
                 }
@@ -1004,7 +1024,12 @@ class MainActivity : ThemedActivity(),
                     ?: throw IllegalStateException("Не удалось определить устройство")
                 val pendingLink = api.ensureDeviceToken(deviceId)
                 if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
-                val result = api.post("/api/v1/admin-link/import", JSONObject().put("link", link))
+                val result = api.post(
+                    "/api/v1/admin-link/import",
+                    JSONObject()
+                        .put("link", link)
+                        .put("access_source", CloudNodeAccessSource.ADMIN_LINK.apiValue)
+                )
                 val canonicalLink = result.optString("profile_link")
                 if (canonicalLink.isBlank()) throw IllegalStateException("Сервер не вернул проверенный VPN-профиль")
                 val beans = parseProxies(canonicalLink)
@@ -1087,7 +1112,10 @@ class MainActivity : ThemedActivity(),
                     ?: throw IllegalStateException("Не удалось определить устройство")
                 val pendingLink = api.ensureDeviceToken(deviceId)
                 if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
-                val response = api.post("/api/v1/referral/link")
+                val response = api.post(
+                    "/api/v1/referral/link",
+                    JSONObject().put("access_source", CloudNodeAccessSource.INVITE.apiValue)
+                )
                 val inviteUrl = response.optString("invite_url").trim()
                 if (inviteUrl.isBlank()) throw IllegalStateException("Сервер не вернул ссылку приглашения")
                 runOnUiThread { showCloudNodeInviteDialog(inviteUrl) }
