@@ -1114,7 +1114,20 @@ class MainActivity : ThemedActivity(),
                 val apiSessionTracked = premiumSessionPrefs.getBoolean("api_session_active", false)
                 val adminLinked = premiumSessionPrefs.getBoolean("admin_link_active", false)
                 val premiumTracked = premiumSessionPrefs.getBoolean("api_session_premium", false)
-                if (api.hasDeviceToken() && (premiumSessionPrefs.getBoolean("cloudnode_access_tracking", false) || adminLinked)) {
+                val externalProfileActive = premiumSessionPrefs.getBoolean("external_profile_active", false)
+                if (externalProfileActive) {
+                    val expiresAt = premiumSessionPrefs.getLong("premium_session_expires_at", 0L)
+                    val remainingSeconds = ((expiresAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                    val timeText = if (expiresAt > 0L) {
+                        "${remainingSeconds / 60} мин ${remainingSeconds % 60} сек"
+                    } else {
+                        "подключение ещё не запущено"
+                    }
+                    runOnUiThread {
+                        cloudNodeHomeStats?.text =
+                            "Сторонний VPN-профиль\\nОстаток времени: $timeText\\nТрафик CloudNode для этого профиля не используется"
+                    }
+                } else if (api.hasDeviceToken() && (premiumSessionPrefs.getBoolean("cloudnode_access_tracking", false) || adminLinked)) {
                     try {
                         val access = when {
                             adminLinked -> api.get("/api/v1/admin-link/status")
