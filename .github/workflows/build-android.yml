@@ -2,7 +2,7 @@ name: Build CloudNode APK
 
 on:
   push:
-    branches: [ "master", "main", "cloudnode/branding-cleanup" ]
+    branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216" ]
   workflow_dispatch:
 
 jobs:
