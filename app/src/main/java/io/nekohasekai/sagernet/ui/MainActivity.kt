@@ -265,6 +265,21 @@ class MainActivity : ThemedActivity(),
         }
 
         var rewardGranted = false
+        var adDismissed = false
+        var continuedAfterAd = false
+
+        // Yandex may report the reward before the ad screen has fully closed.
+        // Continue only after BOTH the reward callback and dismissal are received.
+        fun continueIfAdFullyCompleted() {
+            if (rewardGranted && adDismissed && !continuedAfterAd) {
+                continuedAfterAd = true
+                runOnUiThread {
+                    snackbar("Реклама полностью просмотрена. Продолжаем...").show()
+                    afterAd()
+                }
+            }
+        }
+
         ad.setAdEventListener(object : RewardedAdEventListener {
             override fun onAdShown() {}
             override fun onAdClicked() {}
@@ -274,12 +289,7 @@ class MainActivity : ThemedActivity(),
                 if (!rewardGranted) {
                     rewardGranted = true
                     android.util.Log.i("CloudNodeConnect", "STEP 1: Yandex rewarded callback received")
-                    // Always continue on Android's UI thread: the SDK callback must not
-                    // start UI work from a background thread.
-                    runOnUiThread {
-                        snackbar("Реклама просмотрена. Получаем доступ к VPN...").show()
-                        afterAd()
-                    }
+                    continueIfAdFullyCompleted()
                 }
             }
 
@@ -293,10 +303,13 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onAdDismissed() {
+                adDismissed = true
                 ad.setAdEventListener(null)
                 rewardedAd = null
                 if (!rewardGranted) {
                     snackbar("Чтобы получить доступ, необходимо досмотреть рекламу.").show()
+                } else {
+                    continueIfAdFullyCompleted()
                 }
                 loadRewardedAd()
             }
