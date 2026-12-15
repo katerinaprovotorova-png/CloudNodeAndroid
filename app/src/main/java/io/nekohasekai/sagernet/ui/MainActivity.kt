@@ -585,21 +585,19 @@ class MainActivity : ThemedActivity(),
 
     private fun stopCloudNodeSession() {
         if (!premiumSessionPrefs.getBoolean("api_session_active", false)) return
-        // Clear the local marker immediately so a manual disconnect cannot be
-        // mistaken for an expired grant by the next 5-second status poll.
-        premiumSessionPrefs.edit().putBoolean("api_session_active", false).apply()
+        // Keep the marker until the server confirms the stop. The status poll
+        // retries this idempotent request if the device briefly loses network.
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
                     .post("/api/v1/session/stop")
-            } catch (_: Exception) {
-                // Server-side expiry remains authoritative if the device is offline.
-            } finally {
                 premiumSessionPrefs.edit()
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_premium", false)
                     .putBoolean("api_session_admin_link", false)
                     .apply()
+            } catch (e: Exception) {
+                android.util.Log.w("CloudNodeSession", "Не удалось подтвердить остановку сессии; повторим запрос", e)
             }
         }
     }
@@ -1141,6 +1139,19 @@ class MainActivity : ThemedActivity(),
                 val adminLinked = premiumSessionPrefs.getBoolean("admin_link_active", false)
                 val premiumTracked = premiumSessionPrefs.getBoolean("api_session_premium", false)
                 val externalProfileActive = premiumSessionPrefs.getBoolean("external_profile_active", false)
+                // Retry a failed server-side stop after the local tunnel has stopped.
+                if (apiSessionTracked && !DataStore.serviceState.canStop) {
+                    try {
+                        api.post("/api/v1/session/stop")
+                        premiumSessionPrefs.edit()
+                            .putBoolean("api_session_active", false)
+                            .putBoolean("api_session_premium", false)
+                            .putBoolean("api_session_admin_link", false)
+                            .apply()
+                    } catch (e: Exception) {
+                        android.util.Log.w("CloudNodeSession", "Повторная отправка session/stop не удалась", e)
+                    }
+                }
                 if (externalProfileActive) {
                     val expiresAt = premiumSessionPrefs.getLong("premium_session_expires_at", 0L)
                     val remainingSeconds = ((expiresAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
