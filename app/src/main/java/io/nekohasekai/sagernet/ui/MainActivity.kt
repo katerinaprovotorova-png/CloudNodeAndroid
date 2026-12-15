@@ -381,7 +381,7 @@ class MainActivity : ThemedActivity(),
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("Добавить сторонний VPN-профиль")
-            .setMessage("Профиль будет сохранён только на этом устройстве. Он не будет добавлен в CloudNode или Marzban. Каждое подключение ограничено 60 минутами после просмотра рекламы.\\n\\nПродолжить?")
+            .setMessage("Профиль будет сохранён только на этом устройстве. Он не будет добавлен в CloudNode или Marzban. Каждое подключение ограничено 60 минутами после просмотра рекламы.\n\nПродолжить?")
             .setPositiveButton("Добавить профиль") { _, _ ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
@@ -416,19 +416,25 @@ class MainActivity : ThemedActivity(),
     private fun startExternalProfileSession() {
         val profileId = premiumSessionPrefs.getLong("external_profile_id", 0L)
         val groupId = premiumSessionPrefs.getLong("external_profile_group_id", 0L)
-        if (profileId <= 0L || groupId <= 0L || ProfileManager.getProfile(profileId) == null) {
-            premiumSessionPrefs.edit().putBoolean("external_profile_active", false).apply()
-            snackbar("Сторонний профиль не найден. Добавьте ссылку заново.").show()
-            return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val profileExists = profileId > 0L && groupId > 0L &&
+                ProfileManager.getProfile(profileId) != null
+            runOnUiThread {
+                if (!profileExists) {
+                    premiumSessionPrefs.edit().putBoolean("external_profile_active", false).apply()
+                    snackbar("Сторонний профиль не найден. Добавьте ссылку заново.").show()
+                    return@runOnUiThread
+                }
+                DataStore.selectedGroup = groupId
+                DataStore.selectedProxy = profileId
+                DataStore.currentProfile = profileId
+                premiumSessionPrefs.edit()
+                    .putBoolean("external_profile_access_confirmed", true)
+                    .putBoolean("external_profile_session_expired", false)
+                    .apply()
+                connect.launch(null)
+            }
         }
-        DataStore.selectedGroup = groupId
-        DataStore.selectedProxy = profileId
-        DataStore.currentProfile = profileId
-        premiumSessionPrefs.edit()
-            .putBoolean("external_profile_access_confirmed", true)
-            .putBoolean("external_profile_session_expired", false)
-            .apply()
-        connect.launch(null)
     }
 
     private fun showExternalProfileSessionLimitDialog() {
