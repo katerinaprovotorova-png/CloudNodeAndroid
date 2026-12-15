@@ -97,6 +97,9 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
     private var rewardedAdLoading = false
+    private var rewardedAdShowing = false
+    private var cloudNodeSessionStarting = false
+    private var inviteRequestInProgress = false
     private var rewardedAdLoadError: String? = null
 
     // Access origin is explicit in every API request. The server remains the
@@ -255,6 +258,10 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun showRewardedAd(afterAd: () -> Unit) {
+        if (rewardedAdShowing) {
+            snackbar("Реклама уже открыта. Дождитесь её завершения.").show()
+            return
+        }
         val ad = rewardedAd
         if (ad == null) {
             val reason = rewardedAdLoadError?.let { "Реклама сейчас недоступна ($it)." }
@@ -264,6 +271,7 @@ class MainActivity : ThemedActivity(),
             return
         }
 
+        rewardedAdShowing = true
         var rewardGranted = false
         var adDismissed = false
         var continuedAfterAd = false
@@ -294,6 +302,7 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onAdFailedToShow(adError: AdError) {
+                rewardedAdShowing = false
                 ad.setAdEventListener(null)
                 rewardedAd = null
                 rewardedAdLoadError = "не удалось открыть объявление: ${adError.description}"
@@ -303,6 +312,7 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onAdDismissed() {
+                rewardedAdShowing = false
                 adDismissed = true
                 ad.setAdEventListener(null)
                 rewardedAd = null
@@ -314,7 +324,16 @@ class MainActivity : ThemedActivity(),
                 loadRewardedAd()
             }
         })
-        ad.show(this)
+        try {
+            ad.show(this)
+        } catch (e: Exception) {
+            rewardedAdShowing = false
+            ad.setAdEventListener(null)
+            rewardedAd = null
+            rewardedAdLoadError = e.readableMessage
+            snackbar("Не удалось открыть рекламу: ${e.readableMessage}").show()
+            loadRewardedAd()
+        }
     }
 
     // ================= СОЗДАНИЕ СЕАНСА ЧЕРЕЗ CLOUDNODE API =================
@@ -473,9 +492,16 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun startCloudNodeSession(isPremium: Boolean, adminLink: Boolean = false) {
+        if (cloudNodeSessionStarting) {
+            snackbar("Запрос на подключение уже выполняется. Подождите.").show()
+            return
+        }
+        cloudNodeSessionStarting = true
         runOnUiThread {
             snackbar("Подготовка VPN-сеанса...").show()
             binding.fab.isEnabled = false
+            cloudNodeHomeConnectButton?.isEnabled = false
+            cloudNodeHomeConnectButton?.alpha = 0.7f
         }
 
         lifecycleScope.launch(Dispatchers.IO) {
@@ -566,8 +592,8 @@ class MainActivity : ThemedActivity(),
 
                 android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
                 runOnUiThread {
-                    binding.fab.isEnabled = true
-                    snackbar("VPN-сеанс получен. Подключаем...").show()
+                    snackbar("VPN-сеанс получен. Подключаем...")
+                        .show()
                     connect.launch(null)
                 }
             } catch (e: Exception) {
@@ -585,7 +611,10 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("premium_access_confirmed", false)
                     .apply()
                 runOnUiThread {
+                    cloudNodeSessionStarting = false
                     binding.fab.isEnabled = true
+                    cloudNodeHomeConnectButton?.isEnabled = true
+                    cloudNodeHomeConnectButton?.alpha = 1f
                     MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle("Не удалось подключить VPN")
                         .setMessage("На каком этапе возникла ошибка:\n$stage\n\nПричина:\n${e.readableMessage}\n\nСделайте скриншот этого сообщения и пришлите его — по нему можно будет точно определить, что исправлять.")
@@ -924,14 +953,9 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(actionButton("Подключить Premium", {
-                // Grant the standard 30-minute / 250-MiB trial first.
-                // Open Telegram only after Android confirms VPN connection.
-                showRewardedAd {
-                    premiumSessionPrefs.edit()
-                        .putBoolean("open_telegram_after_vpn_connect", true)
-                        .apply()
-                    startCloudNodeSession(isPremium = false)
-                }
+                // The ad is only the route to Telegram. It must never create
+                // a free VPN grant or make Telegram depend on a successful VPN connection.
+                showRewardedAd { openCloudNodeTelegram() }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1108,6 +1132,11 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun requestCloudNodeInviteLink() {
+        if (inviteRequestInProgress) {
+            snackbar("Ссылка приглашения уже запрашивается. Подождите.").show()
+            return
+        }
+        inviteRequestInProgress = true
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
@@ -1124,6 +1153,8 @@ class MainActivity : ThemedActivity(),
                 runOnUiThread { shareCloudNodeInvite(inviteUrl) }
             } catch (e: Exception) {
                 runOnUiThread { snackbar("Не удалось получить ссылку приглашения: ${e.readableMessage}").show() }
+            } finally {
+                inviteRequestInProgress = false
             }
         }
     }
@@ -1388,6 +1419,10 @@ class MainActivity : ThemedActivity(),
     }
 
     private val connect = registerForActivityResult(VpnRequestActivity.StartService()) {
+        cloudNodeSessionStarting = false
+        binding.fab.isEnabled = true
+        cloudNodeHomeConnectButton?.isEnabled = true
+        cloudNodeHomeConnectButton?.alpha = 1f
         if (it) snackbar(R.string.vpn_permission_denied).show()
     }
 
