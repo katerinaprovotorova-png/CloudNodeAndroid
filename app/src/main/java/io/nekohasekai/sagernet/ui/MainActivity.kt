@@ -1104,7 +1104,7 @@ class MainActivity : ThemedActivity(),
             setPadding(0, 0, 0, (8 * resources.displayMetrics.density).toInt())
         }
         content.addView(TextView(this).apply {
-            text = "Отправьте эту одноразовую ссылку другу. После её активации ему будет доступно 1 час и 750 МБ при следующем подключении."
+            text = "Отправьте эту одноразовую ссылку другу. Если он ранее не пользовался CloudNode и впервые успешно подключится к VPN, вам будет начислен бонус: 1 час и 750 МБ. Друг получает обычный доступ и сам выбирает способ подключения."
             textSize = 14f
             setTextColor(android.graphics.Color.WHITE)
         })
