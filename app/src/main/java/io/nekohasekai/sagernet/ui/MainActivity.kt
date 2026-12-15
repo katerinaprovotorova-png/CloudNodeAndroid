@@ -977,7 +977,9 @@ class MainActivity : ThemedActivity(),
             }
             R.id.nav_buy_premium -> {
                 binding.drawerLayout.closeDrawers()
-                launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android")
+                // Premium is purchased only in Telegram. The rewarded ad only
+                // provides the route to Telegram; it never grants Premium access.
+                showRewardedAd { openCloudNodeTelegram() }
                 return true
             }
             R.id.nav_donate -> {
