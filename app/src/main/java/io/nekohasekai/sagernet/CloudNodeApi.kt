@@ -34,11 +34,11 @@ class CloudNodeApi(context: Context) {
     fun hasDeviceToken(): Boolean = !preferences.getString(DEVICE_TOKEN, null).isNullOrBlank()
 
     /**
-     * Registers this installation on first launch. Returns the one-time Telegram
-     * linking instructions when a new code was created; returns null if already registered.
+     * Registers this installation silently on first launch. This is device authentication,
+     * not Telegram account linking.
      */
-    fun ensureDeviceToken(deviceId: String): JSONObject? {
-        if (hasDeviceToken()) return null
+    fun ensureDeviceToken(deviceId: String) {
+        if (hasDeviceToken()) return
 
         val payload = JSONObject().put("device_id", deviceId)
         val response = execute(
@@ -52,7 +52,6 @@ class CloudNodeApi(context: Context) {
             throw IllegalStateException("API не вернул токен устройства")
         }
         preferences.edit().putString(DEVICE_TOKEN, token).apply()
-        return response
     }
 
     fun get(path: String): JSONObject = execute(path, "GET", null, true)
