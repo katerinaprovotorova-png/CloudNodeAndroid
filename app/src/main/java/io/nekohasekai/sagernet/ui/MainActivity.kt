@@ -383,24 +383,30 @@ class MainActivity : ThemedActivity(),
             .setTitle("Добавить сторонний VPN-профиль")
             .setMessage("Профиль будет сохранён только на этом устройстве. Он не будет добавлен в CloudNode или Marzban. Каждое подключение ограничено 60 минутами после просмотра рекламы.\\n\\nПродолжить?")
             .setPositiveButton("Добавить профиль") { _, _ ->
-                try {
-                    val beans = parseProxies(link)
-                    if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый VPN-профиль")
-                    val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
-                    val profile = ProfileManager.createProfile(groupId, beans.first())
-                    premiumSessionPrefs.edit()
-                        .putBoolean("external_profile_active", true)
-                        .putLong("external_profile_id", profile.id)
-                        .putLong("external_profile_group_id", groupId)
-                        .putBoolean("external_profile_session_expired", false)
-                        .apply()
-                    DataStore.selectedGroup = groupId
-                    DataStore.selectedProxy = profile.id
-                    DataStore.currentProfile = profile.id
-                    refreshAdminLinkUi()
-                    snackbar("Сторонний профиль добавлен. Нажмите «Подключить VPN» и посмотрите рекламу.").show()
-                } catch (e: Exception) {
-                    snackbar("Не удалось добавить профиль: ${e.readableMessage}").show()
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val beans = parseProxies(link)
+                        if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый VPN-профиль")
+                        val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
+                        val profile = ProfileManager.createProfile(groupId, beans.first())
+                        premiumSessionPrefs.edit()
+                            .putBoolean("external_profile_active", true)
+                            .putLong("external_profile_id", profile.id)
+                            .putLong("external_profile_group_id", groupId)
+                            .putBoolean("external_profile_session_expired", false)
+                            .apply()
+                        runOnUiThread {
+                            DataStore.selectedGroup = groupId
+                            DataStore.selectedProxy = profile.id
+                            DataStore.currentProfile = profile.id
+                            refreshAdminLinkUi()
+                            snackbar("Сторонний профиль добавлен. Нажмите «Подключить VPN» и посмотрите рекламу.").show()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            snackbar("Не удалось добавить профиль: ${e.readableMessage}").show()
+                        }
+                    }
                 }
             }
             .setNegativeButton("Отмена", null)
