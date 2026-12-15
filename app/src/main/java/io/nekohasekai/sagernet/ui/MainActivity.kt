@@ -1001,6 +1001,10 @@ class MainActivity : ThemedActivity(),
                 lifecycleScope.launch(Dispatchers.IO) {
                     try {
                         val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                        val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                            ?: throw IllegalStateException("Не удалось определить устройство")
+                        val pendingLink = api.ensureDeviceToken(deviceId)
+                        if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
                         val result = api.post("/api/v1/admin-link/import", JSONObject().put("link", link))
                         val canonicalLink = result.optString("profile_link")
                         if (canonicalLink.isBlank()) throw IllegalStateException("Сервер не вернул проверенный VPN-профиль")
@@ -1082,6 +1086,10 @@ class MainActivity : ThemedActivity(),
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                    ?: throw IllegalStateException("Не удалось определить устройство")
+                val pendingLink = api.ensureDeviceToken(deviceId)
+                if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
                 val response = api.post("/api/v1/referral/link")
                 val inviteUrl = response.optString("invite_url")
                 if (inviteUrl.isBlank()) throw IllegalStateException("Сервер не вернул ссылку приглашения")
