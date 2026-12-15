@@ -895,7 +895,7 @@ class MainActivity : ThemedActivity(),
                 addView(label("Пригласить друга", 15f, android.graphics.Color.rgb(220, 232, 248), true).apply {
                     gravity = android.view.Gravity.CENTER
                 })
-                addView(label("+1 час / 750 МБ", 10f, muted).apply {
+                addView(label("+1 час / 750 МБ вам", 10f, muted).apply {
                     gravity = android.view.Gravity.CENTER
                 })
             }
