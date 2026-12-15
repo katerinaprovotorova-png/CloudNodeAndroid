@@ -342,6 +342,10 @@ class MainActivity : ThemedActivity(),
             SagerNet.stopService()
             return
         }
+        if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
+            showRewardedAd { startExternalProfileSession() }
+            return
+        }
         // Premium users connect directly; free/admin access still requires a
         // confirmed rewarded-ad callback before the server grants access.
         checkPaidStatus { isPaid ->
@@ -361,6 +365,76 @@ class MainActivity : ThemedActivity(),
 
     private fun fetchAndConnectPremium() {
         startCloudNodeSession(isPremium = true, adminLink = false)
+    }
+
+    /**
+     * Third-party profiles are local-only: never send them to CloudNode API or
+     * Marzban. Each connection requires its own confirmed ad and is capped at 60 min.
+     */
+    private fun importExternalProfileFromClipboard() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        val link = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        if (link.isBlank()) {
+            snackbar("Буфер обмена пуст. Скопируйте стороннюю VPN-ссылку и повторите.").show()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Добавить сторонний VPN-профиль")
+            .setMessage("Профиль будет сохранён только на этом устройстве. Он не будет добавлен в CloudNode или Marzban. Каждое подключение ограничено 60 минутами после просмотра рекламы.\\n\\nПродолжить?")
+            .setPositiveButton("Добавить профиль") { _, _ ->
+                try {
+                    val beans = parseProxies(link)
+                    if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый VPN-профиль")
+                    val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
+                    val profile = ProfileManager.createProfile(groupId, beans.first())
+                    premiumSessionPrefs.edit()
+                        .putBoolean("external_profile_active", true)
+                        .putLong("external_profile_id", profile.id)
+                        .putLong("external_profile_group_id", groupId)
+                        .putBoolean("external_profile_session_expired", false)
+                        .apply()
+                    DataStore.selectedGroup = groupId
+                    DataStore.selectedProxy = profile.id
+                    DataStore.currentProfile = profile.id
+                    refreshAdminLinkUi()
+                    snackbar("Сторонний профиль добавлен. Нажмите «Подключить VPN» и посмотрите рекламу.").show()
+                } catch (e: Exception) {
+                    snackbar("Не удалось добавить профиль: ${e.readableMessage}").show()
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun startExternalProfileSession() {
+        val profileId = premiumSessionPrefs.getLong("external_profile_id", 0L)
+        val groupId = premiumSessionPrefs.getLong("external_profile_group_id", 0L)
+        if (profileId <= 0L || groupId <= 0L || ProfileManager.getProfile(profileId) == null) {
+            premiumSessionPrefs.edit().putBoolean("external_profile_active", false).apply()
+            snackbar("Сторонний профиль не найден. Добавьте ссылку заново.").show()
+            return
+        }
+        DataStore.selectedGroup = groupId
+        DataStore.selectedProxy = profileId
+        DataStore.currentProfile = profileId
+        premiumSessionPrefs.edit()
+            .putBoolean("external_profile_access_confirmed", true)
+            .putBoolean("external_profile_session_expired", false)
+            .apply()
+        connect.launch(null)
+    }
+
+    private fun showExternalProfileSessionLimitDialog() {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Время подключения завершено")
+            .setMessage("Сеанс стороннего VPN ограничен 60 минутами. Профиль сохранён на устройстве. Чтобы подключиться снова, посмотрите рекламу.")
+            .setPositiveButton("Посмотреть рекламу") { _, _ ->
+                showRewardedAd { startExternalProfileSession() }
+            }
+            .setNegativeButton("Позже", null)
+            .show()
     }
 
     private fun startCloudNodeSession(isPremium: Boolean, adminLink: Boolean = false) {
@@ -775,6 +849,13 @@ class MainActivity : ThemedActivity(),
             adminActions.addView(actionButton("Отказаться от доступа по ссылке", {
                 confirmAdminLinkRevocation()
             }))
+            adminActions.addView(actionButton("Добавить стороннюю VPN-ссылку", {
+                importExternalProfileFromClipboard()
+            }))
+            adminActions.addView(actionButton("Вернуться к CloudNode", {
+                premiumSessionPrefs.edit().putBoolean("external_profile_active", false).apply()
+                snackbar("Выбран режим CloudNode. Для подключения потребуется бесплатная реклама или Premium.").show()
+            }))
             adminLinkActions = adminActions
             page.addView(adminActions, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -917,6 +998,7 @@ class MainActivity : ThemedActivity(),
                         val profile = ProfileManager.createProfile(groupId, beans.first())
                         premiumSessionPrefs.edit()
                             .putBoolean("admin_link_active", true)
+                            .putBoolean("external_profile_active", false)
                             .putString("admin_link_username", result.optString("username"))
                             .putLong("admin_profile_id", profile.id)
                             .putLong("admin_profile_group_id", groupId)
@@ -1178,6 +1260,11 @@ class MainActivity : ThemedActivity(),
             premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
             premiumSessionPrefs.edit().remove("premium_session_expired").apply()
             showPremiumSessionLimitDialog()
+        }
+        if (state == BaseService.State.Stopped &&
+            premiumSessionPrefs.getBoolean("external_profile_session_expired", false)) {
+            premiumSessionPrefs.edit().putBoolean("external_profile_session_expired", false).apply()
+            showExternalProfileSessionLimitDialog()
         }
         if (state == BaseService.State.Stopped) {
             showFreeAccessExpiredDialogIfNeeded()
