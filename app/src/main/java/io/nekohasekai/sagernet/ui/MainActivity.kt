@@ -1383,6 +1383,15 @@ class MainActivity : ThemedActivity(),
             openCloudNodeTelegram()
         }
         if (state == BaseService.State.Stopped &&
+            premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
+            // Connection did not reach Connected: do not open Telegram now or
+            // on a later unrelated VPN connection.
+            premiumSessionPrefs.edit()
+                .remove("open_telegram_after_vpn_connect")
+                .apply()
+            snackbar("VPN не подключился. Telegram не открыт. Повторите подключение.").show()
+        }
+        if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
             premiumSessionPrefs.edit().remove("premium_session_expired").apply()
             showPremiumSessionLimitDialog()
