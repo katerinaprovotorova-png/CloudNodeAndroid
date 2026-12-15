@@ -100,8 +100,8 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoadError: String? = null
 
     // Production Yandex ad units for CloudNode app 20422645.
-    private val BANNER_AD_UNIT_ID = "R-M-20422645-1"
-    private val REWARDED_AD_UNIT_ID = "R-M-20422645-2"
+    private val BANNER_AD_UNIT_ID = "demo-banner-yandex"
+    private val REWARDED_AD_UNIT_ID = "demo-rewarded-yandex"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -343,7 +343,11 @@ class MainActivity : ThemedActivity(),
             return
         }
         if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
-            showRewardedAd { startExternalProfileSession() }
+            if (premiumSessionPrefs.getBoolean("external_profile_session_expired", false)) {
+                showRewardedAd { startExternalProfileSession() }
+            } else {
+                startExternalProfileSession()
+            }
             return
         }
         // Premium users connect directly; free/admin access still requires a
@@ -368,49 +372,67 @@ class MainActivity : ThemedActivity(),
     }
 
     /**
-     * Third-party profiles are local-only: never send them to CloudNode API or
-     * Marzban. Each connection requires its own confirmed ad and is capped at 60 min.
+     * A single clipboard entry point. CloudNode links are validated by the
+     * CloudNode API; all other supported VPN links stay local on this device.
      */
-    private fun importExternalProfileFromClipboard() {
+    private fun importLinkFromClipboard() {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         val link = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
         if (link.isBlank()) {
-            snackbar("Буфер обмена пуст. Скопируйте стороннюю VPN-ссылку и повторите.").show()
+            snackbar("Буфер обмена пуст. Скопируйте VPN-ссылку и повторите.").show()
             return
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Добавить сторонний VPN-профиль")
-            .setMessage("Профиль будет сохранён только на этом устройстве. Он не будет добавлен в CloudNode или Marzban. Каждое подключение ограничено 60 минутами после просмотра рекламы.\n\nПродолжить?")
-            .setPositiveButton("Добавить профиль") { _, _ ->
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
-                        val beans = parseProxies(link)
-                        if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый VPN-профиль")
-                        val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
-                        val profile = ProfileManager.createProfile(groupId, beans.first())
-                        premiumSessionPrefs.edit()
-                            .putBoolean("external_profile_active", true)
-                            .putLong("external_profile_id", profile.id)
-                            .putLong("external_profile_group_id", groupId)
-                            .putBoolean("external_profile_session_expired", false)
-                            .apply()
-                        runOnUiThread {
-                            DataStore.selectedGroup = groupId
-                            DataStore.selectedProxy = profile.id
-                            DataStore.currentProfile = profile.id
-                            refreshAdminLinkUi()
-                            snackbar("Сторонний профиль добавлен. Нажмите «Подключить VPN» и посмотрите рекламу.").show()
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread {
-                            snackbar("Не удалось добавить профиль: ${e.readableMessage}").show()
-                        }
-                    }
+
+        val host = Uri.parse(link).host?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val isCloudNodeLink = host == "cloudnodes.ru" ||
+            host.endsWith(".cloudnodes.ru") ||
+            link.contains("cloudnodes.ru", ignoreCase = true) ||
+            link.startsWith("cloudnode://", ignoreCase = true)
+
+        if (isCloudNodeLink) {
+            premiumSessionPrefs.edit()
+                .putBoolean("external_profile_active", false)
+                .putBoolean("external_profile_access_confirmed", false)
+                .remove("premium_session_expires_at")
+                .apply()
+            importAdminLinkFromClipboard(link)
+        } else {
+            importExternalProfileFromClipboard(link)
+        }
+    }
+
+    /**
+     * A third-party profile is stored locally. Its one-hour timer starts only
+     * when VPN becomes connected; after expiry the next connection requires an ad.
+     */
+    private fun importExternalProfileFromClipboard(link: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val beans = parseProxies(link)
+                if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый VPN-профиль")
+                val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
+                val profile = ProfileManager.createProfile(groupId, beans.first())
+                premiumSessionPrefs.edit()
+                    .putBoolean("external_profile_active", true)
+                    .putLong("external_profile_id", profile.id)
+                    .putLong("external_profile_group_id", groupId)
+                    .putBoolean("external_profile_access_confirmed", false)
+                    .putBoolean("external_profile_session_expired", false)
+                    .remove("premium_session_expires_at")
+                    .apply()
+                runOnUiThread {
+                    DataStore.selectedGroup = groupId
+                    DataStore.selectedProxy = profile.id
+                    DataStore.currentProfile = profile.id
+                    snackbar("VPN-ссылка добавлена. Первое подключение доступно на 1 час; после окончания потребуется реклама.").show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    snackbar("Не удалось добавить VPN-ссылку: ${e.readableMessage}").show()
                 }
             }
-            .setNegativeButton("Отмена", null)
-            .show()
+        }
     }
 
     private fun startExternalProfileSession() {
@@ -856,17 +878,10 @@ class MainActivity : ThemedActivity(),
 
             val adminActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             adminActions.addView(actionButton("Добавить ссылку из буфера обмена", {
-                importAdminLinkFromClipboard()
+                importLinkFromClipboard()
             }))
             adminActions.addView(actionButton("Отказаться от доступа по ссылке", {
                 confirmAdminLinkRevocation()
-            }))
-            adminActions.addView(actionButton("Добавить стороннюю VPN-ссылку", {
-                importExternalProfileFromClipboard()
-            }))
-            adminActions.addView(actionButton("Вернуться к CloudNode", {
-                premiumSessionPrefs.edit().putBoolean("external_profile_active", false).apply()
-                snackbar("Выбран режим CloudNode. Для подключения потребуется бесплатная реклама или Premium.").show()
             }))
             adminLinkActions = adminActions
             page.addView(adminActions, LinearLayout.LayoutParams(
@@ -976,64 +991,51 @@ class MainActivity : ThemedActivity(),
     private fun refreshAdminLinkUi() {
         val linked = premiumSessionPrefs.getBoolean("admin_link_active", false)
         adminLinkActions?.visibility = View.VISIBLE
-        adminLinkActions?.getChildAt(0)?.visibility = if (linked) View.GONE else View.VISIBLE
+        adminLinkActions?.getChildAt(0)?.visibility = View.VISIBLE
         adminLinkActions?.getChildAt(1)?.visibility = if (linked) View.VISIBLE else View.GONE
     }
 
-    private fun importAdminLinkFromClipboard() {
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-        val link = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
-        if (link.isBlank()) {
-            snackbar("Буфер обмена пуст. Скопируйте ссылку доступа и повторите.").show()
-            return
-        }
+    private fun importAdminLinkFromClipboard(link: String) {
         val supported = link.startsWith("vless://", true) || link.startsWith("vmess://", true) ||
             link.startsWith("trojan://", true) || link.startsWith("https://", true)
         if (!supported) {
-            snackbar("В буфере нет поддерживаемой VPN-ссылки.").show()
+            snackbar("Ссылка CloudNode имеет неподдерживаемый формат.").show()
             return
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Добавить ссылку CloudNode")
-            .setMessage("Ссылка будет проверена в вашем CloudNode Marzban. Будет привязан только существующий пользователь.\n\nПродолжить?")
-            .setPositiveButton("Проверить и добавить") { _, _ ->
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
-                        val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                        val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                            ?: throw IllegalStateException("Не удалось определить устройство")
-                        val pendingLink = api.ensureDeviceToken(deviceId)
-                        if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
-                        val result = api.post("/api/v1/admin-link/import", JSONObject().put("link", link))
-                        val canonicalLink = result.optString("profile_link")
-                        if (canonicalLink.isBlank()) throw IllegalStateException("Сервер не вернул проверенный VPN-профиль")
-                        val beans = parseProxies(canonicalLink)
-                        if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый профиль")
-                        val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
-                        val profile = ProfileManager.createProfile(groupId, beans.first())
-                        premiumSessionPrefs.edit()
-                            .putBoolean("admin_link_active", true)
-                            .putBoolean("external_profile_active", false)
-                            .putString("admin_link_username", result.optString("username"))
-                            .putLong("admin_profile_id", profile.id)
-                            .putLong("admin_profile_group_id", groupId)
-                            .putBoolean("api_session_active", false)
-                            .apply()
-                        DataStore.selectedGroup = groupId
-                        DataStore.selectedProxy = profile.id
-                        DataStore.currentProfile = profile.id
-                        runOnUiThread {
-                            refreshAdminLinkUi()
-                            snackbar("Ссылка подтверждена. Для подключения посмотрите рекламу: 1 час и 5 ГБ.").show()
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread { snackbar("Не удалось добавить ссылку: ${e.readableMessage}").show() }
-                    }
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                    ?: throw IllegalStateException("Не удалось определить устройство")
+                val pendingLink = api.ensureDeviceToken(deviceId)
+                if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
+                val result = api.post("/api/v1/admin-link/import", JSONObject().put("link", link))
+                val canonicalLink = result.optString("profile_link")
+                if (canonicalLink.isBlank()) throw IllegalStateException("Сервер не вернул проверенный VPN-профиль")
+                val beans = parseProxies(canonicalLink)
+                if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый профиль")
+                val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
+                val profile = ProfileManager.createProfile(groupId, beans.first())
+                premiumSessionPrefs.edit()
+                    .putBoolean("admin_link_active", true)
+                    .putBoolean("external_profile_active", false)
+                    .putBoolean("external_profile_access_confirmed", false)
+                    .putString("admin_link_username", result.optString("username"))
+                    .putLong("admin_profile_id", profile.id)
+                    .putLong("admin_profile_group_id", groupId)
+                    .putBoolean("api_session_active", false)
+                    .apply()
+                DataStore.selectedGroup = groupId
+                DataStore.selectedProxy = profile.id
+                DataStore.currentProfile = profile.id
+                runOnUiThread {
+                    refreshAdminLinkUi()
+                    snackbar("Ссылка CloudNode подтверждена. Для подключения посмотрите рекламу: 1 час и 5 ГБ.").show()
                 }
+            } catch (e: Exception) {
+                runOnUiThread { snackbar("Не удалось проверить ссылку CloudNode: ${e.readableMessage}").show() }
             }
-            .setNegativeButton("Отмена", null)
-            .show()
+        }
     }
 
     private fun confirmAdminLinkRevocation() {
