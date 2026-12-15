@@ -1125,7 +1125,7 @@ class MainActivity : ThemedActivity(),
                     }
                     runOnUiThread {
                         cloudNodeHomeStats?.text =
-                            "Сторонний VPN-профиль\\nОстаток времени: $timeText\\nТрафик CloudNode для этого профиля не используется"
+                            "Сторонний VPN-профиль\nОстаток времени: $timeText\nТрафик CloudNode для этого профиля не используется"
                     }
                 } else if (api.hasDeviceToken() && (premiumSessionPrefs.getBoolean("cloudnode_access_tracking", false) || adminLinked)) {
                     try {
