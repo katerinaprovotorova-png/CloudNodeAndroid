@@ -116,6 +116,9 @@ class MainActivity : ThemedActivity(),
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Remove the legacy deferred Telegram flag; Premium now opens Telegram
+        // directly after the rewarded-ad completion callback.
+        premiumSessionPrefs.edit().remove("open_telegram_after_vpn_connect").apply()
 
         binding = LayoutMainBinding.inflate(layoutInflater)
         binding.fab.initProgress(binding.fabProgress)
@@ -1447,13 +1450,6 @@ class MainActivity : ThemedActivity(),
             }
         }
 
-        if (state == BaseService.State.Connected &&
-            premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
-            premiumSessionPrefs.edit()
-                .remove("open_telegram_after_vpn_connect")
-                .apply()
-            openCloudNodeTelegram()
-        }
         if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("premium_session_expired", false)) {
             premiumSessionPrefs.edit().remove("premium_session_expired").apply()
