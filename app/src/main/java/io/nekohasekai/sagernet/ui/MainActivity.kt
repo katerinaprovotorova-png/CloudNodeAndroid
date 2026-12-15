@@ -1091,8 +1091,8 @@ class MainActivity : ThemedActivity(),
                 val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
                 val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
                     ?: throw IllegalStateException("Не удалось определить устройство")
-                val pendingLink = api.ensureDeviceToken(deviceId)
-                if (pendingLink != null) runOnUiThread { showTelegramLinkDialog(pendingLink) }
+                // Register silently, then immediately open Android's system share chooser.
+                api.ensureDeviceToken(deviceId)
                 val response = api.post(
                     "/api/v1/referral/link",
                     JSONObject().put("access_source", CloudNodeAccessSource.INVITE.apiValue)
