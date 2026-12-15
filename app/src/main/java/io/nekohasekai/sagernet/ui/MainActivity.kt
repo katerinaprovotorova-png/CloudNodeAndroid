@@ -545,6 +545,8 @@ class MainActivity : ThemedActivity(),
                 // A reward grant is created only after the ad SDK calls onRewarded.
                 // The source is sent explicitly; the API must validate it server-side.
                 if (!isPremium && grantReward) {
+                    // A newly completed rewarded ad starts a fresh package.
+                    premiumSessionPrefs.edit().putLong("cloudnode_access_expires_at", 0L).apply()
                     stage = if (adminLink) "Продление доступа администратора после рекламы"
                         else "Выдача стандартного доступа после рекламы"
                     android.util.Log.i("CloudNodeConnect", "STEP 3: $stage")
@@ -1218,7 +1220,7 @@ class MainActivity : ThemedActivity(),
     private fun startLocalAccessCountdown() {
         if (cloudNodeCountdownJob != null) return
         cloudNodeCountdownJob = lifecycleScope.launch {
-            while (isActive) {
+            while (true) {
                 if (!premiumSessionPrefs.getBoolean("external_profile_active", false)) {
                     val expiresAt = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
                     if (expiresAt > 0L) {
@@ -1293,10 +1295,17 @@ class MainActivity : ThemedActivity(),
                         } else {
                             access.optLong("remaining_seconds", 0L)
                         }.coerceAtLeast(0L)
-                        val accessExpiry = if (accessAvailable && remainingSeconds > 0L) {
-                            System.currentTimeMillis() + remainingSeconds * 1_000L
+                        val now = System.currentTimeMillis()
+                        val candidateExpiry = if (accessAvailable && remainingSeconds > 0L) {
+                            now + remainingSeconds * 1_000L
                         } else {
                             0L
+                        }
+                        val previousExpiry = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
+                        val accessExpiry = when {
+                            candidateExpiry == 0L -> 0L
+                            previousExpiry > now -> minOf(previousExpiry, candidateExpiry)
+                            else -> candidateExpiry
                         }
                         premiumSessionPrefs.edit()
                             .putLong("cloudnode_access_expires_at", accessExpiry)
