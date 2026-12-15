@@ -91,7 +91,9 @@ class BaseService {
             val prefs = SagerNet.application.getSharedPreferences("cloudnode_session", Context.MODE_PRIVATE)
             if (s == State.Connected) {
                 premiumSessionJob?.cancel()
-                if (prefs.getBoolean("premium_access_confirmed", false)) {
+                val premiumAccess = prefs.getBoolean("premium_access_confirmed", false)
+                val externalProfileAccess = prefs.getBoolean("external_profile_access_confirmed", false)
+                if (premiumAccess || externalProfileAccess) {
                     val limitMs = 60L * 60L * 1000L
                     val now = System.currentTimeMillis()
                     val savedExpiry = prefs.getLong("premium_session_expires_at", 0L)
@@ -110,10 +112,18 @@ class BaseService {
                         }
                         if (state == State.Connected) {
                             prefs.edit()
-                                .putBoolean("premium_session_expired", true)
+                                .putBoolean(
+                                    if (externalProfileAccess) "external_profile_session_expired"
+                                    else "premium_session_expired",
+                                    true
+                                )
                                 .remove("premium_session_expires_at")
                                 .apply()
-                            service.stopRunner(false, "Время Premium-сеанса завершено")
+                            service.stopRunner(
+                                false,
+                                if (externalProfileAccess) "Время стороннего VPN-сеанса завершено"
+                                else "Время Premium-сеанса завершено"
+                            )
                         }
                     }
                 }
@@ -121,7 +131,10 @@ class BaseService {
                 premiumSessionJob?.cancel()
                 premiumSessionJob = null
                 if (s == State.Stopped) {
-                    prefs.edit().remove("premium_session_expires_at").apply()
+                    prefs.edit()
+                        .remove("premium_session_expires_at")
+                        .putBoolean("external_profile_access_confirmed", false)
+                        .apply()
                 }
             }
 
