@@ -588,6 +588,7 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_admin_link", adminLink)
                     .putBoolean("premium_access_confirmed", isPremium)
                     .putBoolean("cloudnode_access_tracking", true)
+                    .putBoolean("open_telegram_after_vpn_connect", isPremium)
                     .apply()
 
                 android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
@@ -953,9 +954,10 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(actionButton("Подключить Premium", {
-                // The ad is only the route to Telegram. It must never create
-                // a free VPN grant or make Telegram depend on a successful VPN connection.
-                showRewardedAd { openCloudNodeTelegram() }
+                // Premium flow: after the rewarded ad, first obtain and connect
+                // the verified Premium VPN session. Telegram opens only after
+                // Android reports BaseService.State.Connected.
+                showRewardedAd { fetchAndConnectPremium() }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
