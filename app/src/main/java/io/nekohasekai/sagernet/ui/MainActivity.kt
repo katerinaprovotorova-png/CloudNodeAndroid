@@ -1106,6 +1106,20 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    /**
+     * Marzban's 250 MiB quota is 262,144,000 bytes.
+     * Android Formatter may render that byte count as 262 MB; use the same
+     * binary megabyte unit as Marzban so the app displays 250 MB.
+     */
+    private fun formatCloudNodeTraffic(bytes: Long): String {
+        val megabytes = bytes.toDouble() / (1024.0 * 1024.0)
+        return if (megabytes == megabytes.toLong().toDouble()) {
+            "${megabytes.toLong()} МБ"
+        } else {
+            String.format(java.util.Locale.getDefault(), "%.2f МБ", megabytes)
+        }
+    }
+
     private fun startCloudNodeStatsPolling() {
         if (cloudNodeStatsJob != null) return
         cloudNodeStatsJob = lifecycleScope.launch(Dispatchers.IO) {
@@ -1160,7 +1174,7 @@ class MainActivity : ThemedActivity(),
                         } else "Сеанс завершён"
 
                         val trafficText = if (limit > 0L) {
-                            "Использовано: ${android.text.format.Formatter.formatFileSize(this@MainActivity, used)} / ${android.text.format.Formatter.formatFileSize(this@MainActivity, limit)}\nОсталось трафика: ${android.text.format.Formatter.formatFileSize(this@MainActivity, remaining)}"
+                            "Использовано: ${formatCloudNodeTraffic(used)} / ${formatCloudNodeTraffic(limit)}\nОсталось трафика: ${formatCloudNodeTraffic(remaining)}"
                         } else "Трафик: ожидаем данные сервера"
 
                         runOnUiThread {
