@@ -22,7 +22,10 @@ It does not authorize changes to the production API, Marzban, or the Telegram bo
 
 - The API creates a separate temporary user for the normal rewarded-ad package.
 - One confirmed reward grants 30 minutes and 250 MB.
-- Only these standard advertising-created temporary Marzban users are automatically deleted when their package expires (subject to the API's cleanup rules).
+- These standard advertising-created temporary Marzban users are deleted by the API when either limit is reached (30 minutes OR 250 MB), and also when the user manually disconnects the VPN.
+- Deletion removes only the temporary Marzban user. The permanent device-to-username archive mapping in the API database must remain, so the next rewarded access recreates the same Marzban username.
+- The Android client must call the authenticated session-stop route on manual disconnect and when the API reports that the grant has expired or its traffic quota is exhausted. The local VPN tunnel must still stop if the API is temporarily unreachable.
+- The API's session-stop operation must be idempotent and must delete only a standard advertising-created temporary user. It must never delete administrator-provisioned users, Premium users, or unrelated Marzban accounts.
 - These users are not administrator-provisioned users and must never be confused with them.
 
 ### 3. Premium
