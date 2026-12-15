@@ -109,8 +109,8 @@ class MainActivity : ThemedActivity(),
     }
 
     // Production Yandex ad units for CloudNode app 20422645.
-    private val BANNER_AD_UNIT_ID = "demo-banner-yandex"
-    private val REWARDED_AD_UNIT_ID = "demo-rewarded-yandex"
+    private val BANNER_AD_UNIT_ID = "R-M-20422645-1"
+    private val REWARDED_AD_UNIT_ID = "R-M-20422645-2"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
