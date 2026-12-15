@@ -924,8 +924,14 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(actionButton("Подключить Premium", {
-                // The ad only opens a path to Telegram; it does not grant Premium.
-                showRewardedAd { openCloudNodeTelegram() }
+                // Grant the standard 30-minute / 250-MiB trial first.
+                // Open Telegram only after Android confirms VPN connection.
+                showRewardedAd {
+                    premiumSessionPrefs.edit()
+                        .putBoolean("open_telegram_after_vpn_connect", true)
+                        .apply()
+                    startCloudNodeSession(isPremium = false)
+                }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
