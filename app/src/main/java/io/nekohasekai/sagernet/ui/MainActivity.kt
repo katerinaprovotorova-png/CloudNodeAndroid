@@ -97,7 +97,6 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
     private var rewardedAdLoading = false
-    private var rewardedAdShowing = false
     private var cloudNodeSessionStarting = false
     private var inviteRequestInProgress = false
     private var rewardedAdLoadError: String? = null
@@ -258,10 +257,6 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun showRewardedAd(afterAd: () -> Unit) {
-        if (rewardedAdShowing) {
-            snackbar("Реклама уже открыта. Дождитесь её завершения.").show()
-            return
-        }
         val ad = rewardedAd
         if (ad == null) {
             val reason = rewardedAdLoadError?.let { "Реклама сейчас недоступна ($it)." }
@@ -271,7 +266,6 @@ class MainActivity : ThemedActivity(),
             return
         }
 
-        rewardedAdShowing = true
         var rewardGranted = false
         var adDismissed = false
         var continuedAfterAd = false
@@ -302,7 +296,6 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onAdFailedToShow(adError: AdError) {
-                rewardedAdShowing = false
                 ad.setAdEventListener(null)
                 rewardedAd = null
                 rewardedAdLoadError = "не удалось открыть объявление: ${adError.description}"
@@ -312,7 +305,6 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onAdDismissed() {
-                rewardedAdShowing = false
                 adDismissed = true
                 ad.setAdEventListener(null)
                 rewardedAd = null
@@ -324,16 +316,7 @@ class MainActivity : ThemedActivity(),
                 loadRewardedAd()
             }
         })
-        try {
-            ad.show(this)
-        } catch (e: Exception) {
-            rewardedAdShowing = false
-            ad.setAdEventListener(null)
-            rewardedAd = null
-            rewardedAdLoadError = e.readableMessage
-            snackbar("Не удалось открыть рекламу: ${e.readableMessage}").show()
-            loadRewardedAd()
-        }
+        ad.show(this)
     }
 
     // ================= СОЗДАНИЕ СЕАНСА ЧЕРЕЗ CLOUDNODE API =================
@@ -380,10 +363,42 @@ class MainActivity : ThemedActivity(),
         checkPaidStatus { isPaid ->
             if (isPaid) {
                 fetchAndConnectPremium()
-            } else if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
-                showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
             } else {
-                showRewardedAd { fetchAndConnectTrial() }
+                connectWithExistingAccessOrAd(
+                    adminLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
+                )
+            }
+        }
+    }
+
+    private fun connectWithExistingAccessOrAd(adminLink: Boolean) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val hasExistingAccess = try {
+                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                    ?: throw IllegalStateException("Не удалось определить устройство")
+                api.ensureDeviceToken(deviceId)
+                val access = api.get(
+                    if (adminLink) "/api/v1/admin-link/status" else "/api/v1/access/status"
+                )
+                val limit = access.optLong("traffic_limit_bytes", 0L)
+                val used = access.optLong("traffic_used_bytes", 0L)
+                access.optBoolean("available", false) &&
+                    access.optLong("remaining_seconds", 0L) > 0L &&
+                    (limit <= 0L || used < limit)
+            } catch (e: Exception) {
+                android.util.Log.w("CloudNodeAccess", "Не удалось проверить остаток доступа; запросим рекламу", e)
+                false
+            }
+
+            runOnUiThread {
+                if (hasExistingAccess) {
+                    startCloudNodeSession(isPremium = false, adminLink = adminLink, grantReward = false)
+                } else {
+                    showRewardedAd {
+                        startCloudNodeSession(isPremium = false, adminLink = adminLink, grantReward = true)
+                    }
+                }
             }
         }
     }
@@ -491,7 +506,11 @@ class MainActivity : ThemedActivity(),
             .show()
     }
 
-    private fun startCloudNodeSession(isPremium: Boolean, adminLink: Boolean = false) {
+    private fun startCloudNodeSession(
+        isPremium: Boolean,
+        adminLink: Boolean = false,
+        grantReward: Boolean = true
+    ) {
         if (cloudNodeSessionStarting) {
             snackbar("Запрос на подключение уже выполняется. Подождите.").show()
             return
@@ -525,7 +544,7 @@ class MainActivity : ThemedActivity(),
 
                 // A reward grant is created only after the ad SDK calls onRewarded.
                 // The source is sent explicitly; the API must validate it server-side.
-                if (!isPremium) {
+                if (!isPremium && grantReward) {
                     stage = if (adminLink) "Продление доступа администратора после рекламы"
                         else "Выдача стандартного доступа после рекламы"
                     android.util.Log.i("CloudNodeConnect", "STEP 3: $stage")
@@ -841,6 +860,8 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeHomeStatus: TextView? = null
     private var cloudNodeHomeStats: TextView? = null
     private var cloudNodeStatsJob: Job? = null
+    private var cloudNodeCountdownJob: Job? = null
+    private var cloudNodeTrafficSummary = "Использовано: —\nОсталось трафика: —"
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
 
@@ -1194,6 +1215,30 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    private fun startLocalAccessCountdown() {
+        if (cloudNodeCountdownJob != null) return
+        cloudNodeCountdownJob = lifecycleScope.launch {
+            while (isActive) {
+                if (!premiumSessionPrefs.getBoolean("external_profile_active", false)) {
+                    val expiresAt = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
+                    if (expiresAt > 0L) {
+                        val seconds = ((expiresAt - System.currentTimeMillis() + 999L) / 1000L)
+                            .coerceAtLeast(0L)
+                        val minutes = (seconds + 59L) / 60L
+                        val timeText = if (minutes >= 60L) {
+                            "${minutes / 60L} ч ${minutes % 60L} мин"
+                        } else {
+                            "${minutes} мин"
+                        }
+                        cloudNodeHomeStats?.text =
+                            "Остаток времени: $timeText\n$cloudNodeTrafficSummary"
+                    }
+                }
+                delay(1_000)
+            }
+        }
+    }
+
     private fun startCloudNodeStatsPolling() {
         if (cloudNodeStatsJob != null) return
         cloudNodeStatsJob = lifecycleScope.launch(Dispatchers.IO) {
@@ -1248,15 +1293,22 @@ class MainActivity : ThemedActivity(),
                         } else {
                             access.optLong("remaining_seconds", 0L)
                         }.coerceAtLeast(0L)
+                        val accessExpiry = if (accessAvailable && remainingSeconds > 0L) {
+                            System.currentTimeMillis() + remainingSeconds * 1_000L
+                        } else {
+                            0L
+                        }
+                        premiumSessionPrefs.edit()
+                            .putLong("cloudnode_access_expires_at", accessExpiry)
+                            .apply()
 
                         val limit = access.optLong("traffic_limit_bytes", 0L).coerceAtLeast(0L)
                         val used = access.optLong("traffic_used_bytes", 0L).coerceAtLeast(0L)
                         val remaining = (limit - used).coerceAtLeast(0L)
 
                         val timeText = if (remainingSeconds > 0L) {
-                            val hours = remainingSeconds / 3600
-                            val minutes = (remainingSeconds % 3600) / 60
-                            if (hours > 0) "${hours} ч ${minutes} мин" else "${minutes} мин"
+                            val minutes = (remainingSeconds + 59L) / 60L
+                            if (minutes >= 60L) "${minutes / 60L} ч ${minutes % 60L} мин" else "${minutes} мин"
                         } else "Сеанс завершён"
 
                         val trafficText = if (limit > 0L) {
@@ -1264,11 +1316,12 @@ class MainActivity : ThemedActivity(),
                         } else "Трафик: ожидаем данные сервера"
 
                         runOnUiThread {
+                            cloudNodeTrafficSummary = trafficText
                             cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
                             // The backend is authoritative. If the grant or its session
                             // expired while the app was in background, stop the local
                             // Android tunnel immediately after the next status refresh.
-                            val grantExpired = !accessAvailable || !sessionActive ||
+                            val grantExpired = !accessAvailable ||
                                 remainingSeconds <= 0L || (limit > 0L && remaining <= 0L)
                             // The server may expire access while the app is in the background.
                             // Stop only a tunnel that is actually connected; an idle app
@@ -1471,12 +1524,15 @@ class MainActivity : ThemedActivity(),
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
         startCloudNodeStatsPolling()
+        startLocalAccessCountdown()
         window.decorView.post { showFreeAccessExpiredDialogIfNeeded() }
     }
 
     override fun onStop() {
         cloudNodeStatsJob?.cancel()
         cloudNodeStatsJob = null
+        cloudNodeCountdownJob?.cancel()
+        cloudNodeCountdownJob = null
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
     }
