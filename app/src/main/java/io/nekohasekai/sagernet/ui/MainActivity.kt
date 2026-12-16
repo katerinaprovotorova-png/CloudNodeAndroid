@@ -464,8 +464,9 @@ class MainActivity : ThemedActivity(),
                     .putLong("external_profile_id", profile.id)
                     .putLong("external_profile_group_id", groupId)
                     .putBoolean("external_profile_access_confirmed", false)
+                    .putBoolean("external_profile_session_pending", false)
                     .putBoolean("external_profile_session_expired", false)
-                    .remove("premium_session_expires_at")
+                    .putLong("external_profile_session_expires_at", 0L)
                     .apply()
                 runOnUiThread {
                     DataStore.selectedGroup = groupId
@@ -498,8 +499,10 @@ class MainActivity : ThemedActivity(),
                 DataStore.selectedProxy = profileId
                 DataStore.currentProfile = profileId
                 premiumSessionPrefs.edit()
-                    .putBoolean("external_profile_access_confirmed", true)
+                    .putBoolean("external_profile_access_confirmed", false)
+                    .putBoolean("external_profile_session_pending", true)
                     .putBoolean("external_profile_session_expired", false)
+                    .putLong("external_profile_session_expires_at", 0L)
                     .apply()
                 connect.launch(null)
             }
@@ -1077,10 +1080,12 @@ class MainActivity : ThemedActivity(),
             }
             R.id.nav_watch_ad -> {
                 binding.drawerLayout.closeDrawers()
-                if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
-                    showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
-                } else {
-                    showRewardedAd { fetchAndConnectTrial() }
+                when {
+                    premiumSessionPrefs.getBoolean("external_profile_active", false) ->
+                        showRewardedAd { startExternalProfileSession() }
+                    premiumSessionPrefs.getBoolean("admin_link_active", false) ->
+                        showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
+                    else -> showRewardedAd { fetchAndConnectTrial() }
                 }
                 return true
             }
@@ -1189,6 +1194,8 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("external_profile_active", false)
                     .putBoolean("external_profile_access_confirmed", false)
                     .putBoolean("external_profile_session_expired", false)
+                    .putBoolean("external_profile_session_pending", false)
+                    .putLong("external_profile_session_expires_at", 0L)
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_admin_link", false)
                     .putBoolean("api_session_connect_requested", false)
@@ -1242,7 +1249,27 @@ class MainActivity : ThemedActivity(),
         if (cloudNodeCountdownJob != null) return
         cloudNodeCountdownJob = lifecycleScope.launch {
             while (true) {
-                if (!premiumSessionPrefs.getBoolean("external_profile_active", false)) {
+                if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
+                    val expiresAt = premiumSessionPrefs.getLong("external_profile_session_expires_at", 0L)
+                    if (expiresAt > 0L) {
+                        val remainingMillis = expiresAt - System.currentTimeMillis()
+                        val seconds = ((remainingMillis + 999L) / 1000L).coerceAtLeast(0L)
+                        cloudNodeHomeStats?.text =
+                            "Остаток времени: ${(seconds + 59L) / 60L} мин\nТрафик учитывается по тарифу стороннего сервера"
+
+                        if (remainingMillis <= 0L &&
+                            DataStore.serviceState == BaseService.State.Connected &&
+                            !premiumSessionPrefs.getBoolean("external_profile_session_expired", false)
+                        ) {
+                            premiumSessionPrefs.edit()
+                                .putBoolean("external_profile_session_expired", true)
+                                .putBoolean("external_profile_access_confirmed", false)
+                                .putBoolean("external_profile_session_pending", false)
+                                .apply()
+                            SagerNet.stopService()
+                        }
+                    }
+                } else {
                     val expiresAt = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
                     if (expiresAt > 0L) {
                         val seconds = ((expiresAt - System.currentTimeMillis() + 999L) / 1000L)
@@ -1297,16 +1324,17 @@ class MainActivity : ThemedActivity(),
                     }
                 }
                 if (externalProfileActive) {
-                    val expiresAt = premiumSessionPrefs.getLong("premium_session_expires_at", 0L)
-                    val remainingSeconds = ((expiresAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                    val expiresAt = premiumSessionPrefs.getLong("external_profile_session_expires_at", 0L)
+                    val remainingSeconds = ((expiresAt - System.currentTimeMillis() + 999L) / 1000L)
+                        .coerceAtLeast(0L)
                     val timeText = if (expiresAt > 0L) {
                         "${remainingSeconds / 60} мин"
                     } else {
-                        "подключение ещё не запущено"
+                        "ожидание нового подключения"
                     }
                     runOnUiThread {
                         cloudNodeHomeStats?.text =
-                            "Сторонний VPN-профиль\nОстаток времени: $timeText\nТрафик CloudNode для этого профиля не используется"
+                            "Сторонний VPN-профиль\nОстаток времени: $timeText\nТрафик учитывается по тарифу стороннего сервера"
                     }
                 } else if (api.hasDeviceToken() && (premiumSessionPrefs.getBoolean("cloudnode_access_tracking", false) || adminLinked)) {
                     try {
@@ -1484,6 +1512,18 @@ class MainActivity : ThemedActivity(),
                 .putBoolean("api_session_local_connected", true)
                 .putBoolean("api_session_cleanup_pending", false)
                 .apply()
+
+            // Start the third-party clock only after Android confirms the tunnel.
+            if (premiumSessionPrefs.getBoolean("external_profile_active", false) &&
+                premiumSessionPrefs.getBoolean("external_profile_session_pending", false)
+            ) {
+                premiumSessionPrefs.edit()
+                    .putLong("external_profile_session_expires_at", System.currentTimeMillis() + 60L * 60L * 1000L)
+                    .putBoolean("external_profile_session_pending", false)
+                    .putBoolean("external_profile_session_expired", false)
+                    .putBoolean("external_profile_access_confirmed", true)
+                    .apply()
+            }
         }
 
         if (state == BaseService.State.Stopped &&
@@ -1514,8 +1554,12 @@ class MainActivity : ThemedActivity(),
         }
         if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("external_profile_session_expired", false)) {
-            premiumSessionPrefs.edit().putBoolean("external_profile_session_expired", false).apply()
-            showExternalProfileSessionLimitDialog()
+            // No extra dialog: the next Connect press requires a new rewarded ad.
+            premiumSessionPrefs.edit()
+                .putBoolean("external_profile_session_expired", false)
+                .putBoolean("external_profile_session_pending", false)
+                .putLong("external_profile_session_expires_at", 0L)
+                .apply()
         }
         if (state == BaseService.State.Stopped) {
             showFreeAccessExpiredDialogIfNeeded()
@@ -1560,18 +1604,6 @@ class MainActivity : ThemedActivity(),
 
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
         binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
-        val externalLinkActive = premiumSessionPrefs.getBoolean("external_profile_active", false)
-        val trafficLimit = 5L * 1024L * 1024L * 1024L
-        if (externalLinkActive && DataStore.serviceState == BaseService.State.Connected &&
-            stats.txTotal + stats.rxTotal >= trafficLimit &&
-            !premiumSessionPrefs.getBoolean("external_profile_session_expired", false)
-        ) {
-            premiumSessionPrefs.edit()
-                .putBoolean("external_profile_session_expired", true)
-                .putBoolean("external_profile_access_confirmed", false)
-                .apply()
-            SagerNet.stopService()
-        }
     }
 
     override fun cbTrafficUpdate(data: TrafficData) {
