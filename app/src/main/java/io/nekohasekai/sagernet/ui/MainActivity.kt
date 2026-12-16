@@ -564,8 +564,39 @@ class MainActivity : ThemedActivity(),
                         else "Выдача стандартного доступа после рекламы"
                     android.util.Log.i("CloudNodeConnect", "STEP 3: $stage")
                     val rewardRequest = JSONObject().put("access_source", accessSource.apiValue)
-                    if (adminLink) api.post("/api/v1/admin-link/reward", rewardRequest)
-                    else api.post("/api/v1/access/reward", rewardRequest)
+                    val grant = if (adminLink) {
+                        api.post("/api/v1/admin-link/reward", rewardRequest)
+                    } else {
+                        api.post("/api/v1/access/reward", rewardRequest)
+                    }
+
+                    // Do not continue to session/profile import on HTTP 200 alone.
+                    // The API returns "granted" only after it has provisioned the
+                    // temporary Marzban account and stored the ad grant.
+                    if (!grant.optBoolean("granted", false)) {
+                        throw IllegalStateException(
+                            "Сервер не подтвердил выдачу временного доступа в Marzban"
+                        )
+                    }
+                    if (!adminLink) {
+                        val grantedType = grant.optString("access_type")
+                        val grantedSeconds = grant.optLong("duration_seconds", -1L)
+                        val grantedTraffic = grant.optLong("traffic_limit_bytes", -1L)
+                        if (grantedType != "ad" ||
+                            grantedSeconds != 30L * 60L ||
+                            grantedTraffic != 250L * 1024L * 1024L
+                        ) {
+                            throw IllegalStateException(
+                                "Сервер вернул неверные параметры рекламного доступа " +
+                                    "(тип=$grantedType, время=$grantedSeconds сек., трафик=$grantedTraffic байт)"
+                            )
+                        }
+                        android.util.Log.i(
+                            "CloudNodeConnect",
+                            "STEP 3 OK: ad grant confirmed; Marzban provisioning acknowledged; " +
+                                "duration=$grantedSeconds sec, traffic=$grantedTraffic bytes"
+                        )
+                    }
                 }
 
                 stage = "Создание VPN-сеанса на сервере"
@@ -593,6 +624,21 @@ class MainActivity : ThemedActivity(),
                 val profileLink = profileResponse.optString("profile_link")
                 if (profileLink.isBlank()) {
                     throw IllegalStateException("Сервер не вернул VPN-профиль")
+                }
+                if (!isPremium && !adminLink) {
+                    val profileLimit = profileResponse.optLong("traffic_limit_bytes", -1L)
+                    val profileUsed = profileResponse.optLong("traffic_used_bytes", -1L)
+                    if (profileLimit != 250L * 1024L * 1024L || profileUsed < 0L || profileUsed >= profileLimit) {
+                        throw IllegalStateException(
+                            "Профиль Marzban не подтвердил лимит 250 МБ " +
+                                "(лимит=$profileLimit, использовано=$profileUsed байт)"
+                        )
+                    }
+                    android.util.Log.i(
+                        "CloudNodeConnect",
+                        "STEP 5 OK: temporary Marzban profile confirmed; " +
+                            "trafficLimit=$profileLimit, trafficUsed=$profileUsed"
+                    )
                 }
 
                 stage = "Проверка и импорт VPN-профиля"
