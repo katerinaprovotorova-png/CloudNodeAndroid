@@ -1376,7 +1376,7 @@ class MainActivity : ThemedActivity(),
         val connectSubtitle = cloudNodeHomeConnectButton?.getChildAt(1) as? TextView
         when (state) {
             BaseService.State.Connected -> {
-                connectTitle?.text = "Отключить VPN"
+                connectTitle?.text = "Отключиться"
                 connectSubtitle?.text = "VPN работает — нажмите, чтобы отключить"
                 cloudNodeHomeConnectButton?.isEnabled = true
                 cloudNodeHomeConnectButton?.alpha = 1f
@@ -1394,7 +1394,7 @@ class MainActivity : ThemedActivity(),
                 cloudNodeHomeConnectButton?.alpha = 0.75f
             }
             else -> {
-                connectTitle?.text = "Подключить VPN"
+                connectTitle?.text = "Подключиться"
                 connectSubtitle?.text = "Посмотрите короткую рекламу для бесплатного подключения"
                 cloudNodeHomeConnectButton?.isEnabled = true
                 cloudNodeHomeConnectButton?.alpha = 1f
