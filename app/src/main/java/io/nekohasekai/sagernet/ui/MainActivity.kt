@@ -693,7 +693,7 @@ class MainActivity : ThemedActivity(),
                     premiumSessionPrefs.edit()
                         .putBoolean("api_session_connect_requested", true)
                         .apply()
-                    snackbar("VPN-сеанс получен. Подключаем...")
+                    snackbar("Сеть найдена. Подключаем...")
                         .show()
                     connect.launch(null)
                 }
@@ -1446,7 +1446,7 @@ class MainActivity : ThemedActivity(),
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
             "●  В сети"
         } else if (state == BaseService.State.Connecting) {
-            "◌  Подключение к VPN..."
+            "◌  Ищем сеть..."
         } else {
             "○  Сеть не доступна"
         }
@@ -1459,7 +1459,7 @@ class MainActivity : ThemedActivity(),
         when (state) {
             BaseService.State.Connected -> {
                 connectTitle?.text = "Отключиться"
-                connectSubtitle?.text = "VPN работает — нажмите, чтобы отключить"
+                connectSubtitle?.text = "Сеть работает — нажмите, чтобы отключить"
                 cloudNodeHomeConnectButton?.isEnabled = true
                 cloudNodeHomeConnectButton?.alpha = 1f
             }
@@ -1471,7 +1471,7 @@ class MainActivity : ThemedActivity(),
             }
             BaseService.State.Stopping -> {
                 connectTitle?.text = "Отключение..."
-                connectSubtitle?.text = "Завершаем VPN-сеанс"
+                connectSubtitle?.text = "Отключаемся..."
                 cloudNodeHomeConnectButton?.isEnabled = false
                 cloudNodeHomeConnectButton?.alpha = 0.75f
             }
