@@ -471,7 +471,8 @@ class MainActivity : ThemedActivity(),
                     DataStore.selectedGroup = groupId
                     DataStore.selectedProxy = profile.id
                     DataStore.currentProfile = profile.id
-                    snackbar("Ссылка добавлена. Первое подключение доступно на 1 час; после окончания потребуется реклама.").show()
+                    refreshAdminLinkUi()
+                    snackbar("Ссылка добавлена. Для каждого подключения потребуется реклама.").show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
