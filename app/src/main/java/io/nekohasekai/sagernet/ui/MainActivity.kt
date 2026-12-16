@@ -1344,9 +1344,6 @@ class MainActivity : ThemedActivity(),
     private fun changeState(state: BaseService.State, msg: String? = null, animate: Boolean = false) {
         val previousState = DataStore.serviceState
         DataStore.serviceState = state
-        if (previousState.canStop && state == BaseService.State.Stopped) {
-            stopCloudNodeSession()
-        }
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
