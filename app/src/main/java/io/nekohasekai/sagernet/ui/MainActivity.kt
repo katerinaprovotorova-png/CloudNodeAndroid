@@ -1362,8 +1362,9 @@ class MainActivity : ThemedActivity(),
                             // The backend is authoritative. If the grant or its session
                             // expired while the app was in background, stop the local
                             // Android tunnel immediately after the next status refresh.
-                            val grantExpired = !accessAvailable ||
-                                remainingSeconds <= 0L || (limit > 0L && remaining <= 0L)
+                            val grantExpired = (apiSessionTracked && !sessionActive) ||
+                                !accessAvailable || remainingSeconds <= 0L ||
+                                (limit > 0L && remaining <= 0L)
                             // The server may expire access while the app is in the background.
                             // Stop only a tunnel that is actually connected; an idle app
                             // must retain the ability to show current remaining access.
