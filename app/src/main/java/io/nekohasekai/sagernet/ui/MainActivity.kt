@@ -484,6 +484,10 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun startExternalProfileSession() {
+        if (cloudNodeSessionStarting) return
+        cloudNodeSessionStarting = true
+        cloudNodeHomeConnectButton?.isEnabled = false
+        cloudNodeHomeConnectButton?.alpha = 0.7f
         val profileId = premiumSessionPrefs.getLong("external_profile_id", 0L)
         val groupId = premiumSessionPrefs.getLong("external_profile_group_id", 0L)
         lifecycleScope.launch(Dispatchers.IO) {
@@ -491,7 +495,14 @@ class MainActivity : ThemedActivity(),
                 ProfileManager.getProfile(profileId) != null
             runOnUiThread {
                 if (!profileExists) {
-                    premiumSessionPrefs.edit().putBoolean("external_profile_active", false).apply()
+                    cloudNodeSessionStarting = false
+                    cloudNodeHomeConnectButton?.isEnabled = true
+                    cloudNodeHomeConnectButton?.alpha = 1f
+                    premiumSessionPrefs.edit()
+                        .putBoolean("external_profile_active", false)
+                        .putBoolean("external_profile_session_pending", false)
+                        .apply()
+                    refreshAdminLinkUi()
                     snackbar("Сторонний профиль не найден. Добавьте ссылку заново.").show()
                     return@runOnUiThread
                 }
@@ -1595,8 +1606,14 @@ class MainActivity : ThemedActivity(),
         cloudNodeHomeConnectButton?.isEnabled = true
         cloudNodeHomeConnectButton?.alpha = 1f
         if (it) {
-            // Android VPN permission was denied; release the temporary server-side
-            // session instead of leaving its Marzban user orphaned.
+            // Android VPN permission was denied; no external one-hour timer may start.
+            if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
+                premiumSessionPrefs.edit()
+                    .putBoolean("external_profile_session_pending", false)
+                    .putLong("external_profile_session_expires_at", 0L)
+                    .apply()
+            }
+            // Release a CloudNode server session if this was a CloudNode connection.
             stopCloudNodeSession()
             snackbar(R.string.vpn_permission_denied).show()
         }
