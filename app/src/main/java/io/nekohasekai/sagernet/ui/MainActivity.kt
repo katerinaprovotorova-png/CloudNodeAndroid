@@ -435,17 +435,20 @@ class MainActivity : ThemedActivity(),
             return
         }
 
-        val host = Uri.parse(link).host?.lowercase(java.util.Locale.ROOT).orEmpty()
-        val isCloudNodeLink = host == "cloudnodes.ru" ||
-            host.endsWith(".cloudnodes.ru") ||
-            link.contains("cloudnodes.ru", ignoreCase = true) ||
-            link.startsWith("cloudnode://", ignoreCase = true)
-
-        if (isCloudNodeLink) {
-            importAdminLinkFromClipboard(link)
-        } else {
-            importExternalProfileFromClipboard(link)
+        val supported = link.startsWith("vless://", true) ||
+            link.startsWith("vmess://", true) ||
+            link.startsWith("trojan://", true) ||
+            link.startsWith("https://", true) ||
+            link.startsWith("cloudnode://", true)
+        if (!supported) {
+            snackbar("Формат ссылки не поддерживается.").show()
+            return
         }
+
+        // The domain is not proof of ownership: administrator links may use
+        // a different host. Ask CloudNode API to match the exact user in our
+        // configured Marzban instance before treating the link as external.
+        importAdminLinkFromClipboard(link)
     }
 
     /**
@@ -1176,7 +1179,18 @@ class MainActivity : ThemedActivity(),
                     snackbar("Ссылка CloudNode подтверждена. Для подключения посмотрите рекламу: 1 час и 5 ГБ.").show()
                 }
             } catch (e: Exception) {
-                runOnUiThread { snackbar("Не удалось проверить ссылку CloudNode: ${e.readableMessage}").show() }
+                // A definitive "not found" from the CloudNode API means this
+                // link is not present in our Marzban. Only then store it as an
+                // external profile. Network/auth/server errors must not bypass
+                // ownership verification.
+                val isNotOurUser = e.message?.contains("HTTP 404") == true
+                if (isNotOurUser) {
+                    importExternalProfileFromClipboard(link)
+                } else {
+                    runOnUiThread {
+                        snackbar("Не удалось проверить ссылку на нашем сервере: ${e.readableMessage}").show()
+                    }
+                }
             }
         }
     }
