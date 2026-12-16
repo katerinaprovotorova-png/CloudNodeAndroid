@@ -744,7 +744,7 @@ class MainActivity : ThemedActivity(),
                 // the Marzban user, not merely stop its session. Paid/admin users
                 // remain managed by their respective account flows.
                 io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                    .post(if (keepServerUser) "/api/v1/session/stop" else "/api/v1/session/abort")
+                    .post("/api/v1/session/stop")
                 premiumSessionPrefs.edit()
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_premium", false)
@@ -1287,7 +1287,7 @@ class MainActivity : ThemedActivity(),
                         val keepServerUser = premiumSessionPrefs.getBoolean("api_session_premium", false) ||
                             premiumSessionPrefs.getBoolean("api_session_admin_link", false)
                         api.post(
-                            if (cleanupPending || !keepServerUser) "/api/v1/session/abort"
+                            if (cleanupPending) "/api/v1/session/abort"
                             else "/api/v1/session/stop"
                         )
                         premiumSessionPrefs.edit()
