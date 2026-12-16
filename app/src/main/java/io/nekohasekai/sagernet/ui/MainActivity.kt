@@ -429,7 +429,7 @@ class MainActivity : ThemedActivity(),
         val link = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
         if (link.isBlank()) {
-            snackbar("Буфер обмена пуст. Скопируйте VPN-ссылку и повторите.").show()
+            snackbar("Буфер обмена пуст. Скопируйте ссылку и повторите.").show()
             return
         }
 
@@ -454,7 +454,7 @@ class MainActivity : ThemedActivity(),
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val beans = parseProxies(link)
-                if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый VPN-профиль")
+                if (beans.isEmpty()) throw IllegalStateException("Ссылка не содержит поддерживаемый профиль")
                 val groupId = DataStore.selectedGroup.takeIf { it > 0 } ?: 1L
                 val profile = ProfileManager.createProfile(groupId, beans.first())
                 premiumSessionPrefs.edit()
@@ -469,11 +469,11 @@ class MainActivity : ThemedActivity(),
                     DataStore.selectedGroup = groupId
                     DataStore.selectedProxy = profile.id
                     DataStore.currentProfile = profile.id
-                    snackbar("VPN-ссылка добавлена. Первое подключение доступно на 1 час; после окончания потребуется реклама.").show()
+                    snackbar("Ссылка добавлена. Первое подключение доступно на 1 час; после окончания потребуется реклама.").show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    snackbar("Не удалось добавить VPN-ссылку: ${e.readableMessage}").show()
+                    snackbar("Не удалось добавить ссылку: ${e.readableMessage}").show()
                 }
             }
         }
@@ -507,7 +507,7 @@ class MainActivity : ThemedActivity(),
         if (isFinishing || isDestroyed) return
         MaterialAlertDialogBuilder(this)
             .setTitle("Время подключения завершено")
-            .setMessage("Сеанс стороннего VPN ограничен 60 минутами. Профиль сохранён на устройстве. Чтобы подключиться снова, посмотрите рекламу.")
+            .setMessage("Сеанс стороннего подключения ограничен 60 минутами. Профиль сохранён на устройстве. Чтобы подключиться снова, посмотрите рекламу.")
             .setPositiveButton("Посмотреть рекламу") { _, _ ->
                 showRewardedAd { startExternalProfileSession() }
             }
@@ -530,7 +530,7 @@ class MainActivity : ThemedActivity(),
             .putBoolean("open_telegram_after_vpn_connect", false)
             .apply()
         runOnUiThread {
-            snackbar("Подготовка VPN-сеанса...").show()
+            snackbar("Подготовка подключения...").show()
             binding.fab.isEnabled = false
             cloudNodeHomeConnectButton?.isEnabled = false
             cloudNodeHomeConnectButton?.alpha = 0.7f
@@ -723,7 +723,7 @@ class MainActivity : ThemedActivity(),
                     cloudNodeHomeConnectButton?.isEnabled = true
                     cloudNodeHomeConnectButton?.alpha = 1f
                     MaterialAlertDialogBuilder(this@MainActivity)
-                        .setTitle("Не удалось подключить VPN")
+                        .setTitle("Не удалось подключиться к сети")
                         .setMessage("На каком этапе возникла ошибка:\n$stage\n\nПричина:\n${e.readableMessage}\n\nСделайте скриншот этого сообщения и пришлите его — по нему можно будет точно определить, что исправлять.")
                         .setPositiveButton("Понятно", null)
                         .show()
@@ -997,7 +997,7 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             statusCard.addView(label("СОСТОЯНИЕ ПОДКЛЮЧЕНИЯ", 11f, muted, true))
-            cloudNodeHomeStatus = label("●  VPN не подключён", 19f, white, true).apply {
+            cloudNodeHomeStatus = label("○  Сеть не доступна", 19f, white, true).apply {
                 setPadding(0, dp(10), 0, 0)
             }
             statusCard.addView(cloudNodeHomeStatus)
@@ -1409,7 +1409,7 @@ class MainActivity : ThemedActivity(),
                 if (premiumSessionPrefs.getBoolean("admin_link_active", false))
                     "Час доступа или 5 ГБ закончились. Пользователь CloudNode сохранён. Чтобы продолжить, посмотрите новую рекламу."
                 else
-                    "30 минут или 250 МБ бесплатного доступа закончились. Чтобы продолжить пользоваться VPN, посмотрите новую короткую рекламу."
+                    "30 минут или 250 МБ бесплатного доступа закончились. Чтобы продолжить пользоваться сетью, посмотрите новую короткую рекламу."
             )
             .setCancelable(false)
             .setPositiveButton("Посмотреть рекламу") { _, _ ->
@@ -1505,7 +1505,7 @@ class MainActivity : ThemedActivity(),
         if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
             premiumSessionPrefs.edit().putBoolean("open_telegram_after_vpn_connect", false).apply()
-            snackbar("VPN не подключился. Telegram не открыт. Повторите подключение.").show()
+            snackbar("Не удалось подключиться к сети. Telegram не открыт. Повторите попытку.").show()
         }
 
         if (state == BaseService.State.Stopped &&
