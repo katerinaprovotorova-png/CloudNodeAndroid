@@ -633,6 +633,7 @@ class MainActivity : ThemedActivity(),
                                 "(лимит=$profileLimit, использовано=$profileUsed байт)"
                         )
                     }
+                }
 
                 stage = "Проверка и импорт VPN-профиля"
                 android.util.Log.i("CloudNodeConnect", "STEP 6: $stage")
