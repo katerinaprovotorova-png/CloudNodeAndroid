@@ -409,6 +409,17 @@ class MainActivity : ThemedActivity(),
         startCloudNodeSession(isPremium = true, adminLink = false)
     }
 
+    // Premium is purchased in Telegram. The ad grants temporary Android ad
+    // access only; it must not be reported to the API as a paid Premium user.
+    private fun connectToTelegramAfterAd() {
+        startCloudNodeSession(
+            isPremium = false,
+            adminLink = false,
+            grantReward = true,
+            openTelegramAfterConnect = true
+        )
+    }
+
     /**
      * A single clipboard entry point. CloudNode links are validated by the
      * CloudNode API; all other supported VPN links stay local on this device.
@@ -507,13 +518,17 @@ class MainActivity : ThemedActivity(),
     private fun startCloudNodeSession(
         isPremium: Boolean,
         adminLink: Boolean = false,
-        grantReward: Boolean = true
+        grantReward: Boolean = true,
+        openTelegramAfterConnect: Boolean = false
     ) {
         if (cloudNodeSessionStarting) {
             snackbar("Запрос на подключение уже выполняется. Подождите.").show()
             return
         }
         cloudNodeSessionStarting = true
+        premiumSessionPrefs.edit()
+            .putBoolean("open_telegram_after_vpn_connect", false)
+            .apply()
         runOnUiThread {
             snackbar("Подготовка VPN-сеанса...").show()
             binding.fab.isEnabled = false
@@ -616,7 +631,7 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_admin_link", adminLink)
                     .putBoolean("premium_access_confirmed", isPremium)
                     .putBoolean("cloudnode_access_tracking", true)
-                    .putBoolean("open_telegram_after_vpn_connect", isPremium)
+                    .putBoolean("open_telegram_after_vpn_connect", openTelegramAfterConnect)
                     .apply()
 
                 android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
@@ -968,8 +983,9 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             premiumCard.addView(actionButton("Подключить Premium", {
-                // Watch the ad, establish the VPN tunnel, then open Telegram.
-                showRewardedAd { fetchAndConnectPremium() }
+                // Rewarded ad creates a temporary 30-minute / 250-MiB ad grant,
+                // then Telegram opens only after the VPN tunnel is connected.
+                showRewardedAd { connectToTelegramAfterAd() }
             }))
             page.addView(premiumCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1021,9 +1037,8 @@ class MainActivity : ThemedActivity(),
             }
             R.id.nav_buy_premium -> {
                 binding.drawerLayout.closeDrawers()
-                // Premium is purchased only in Telegram. Connect VPN first so
-                // Telegram can be reached even when the device has no other route.
-                showRewardedAd { fetchAndConnectPremium() }
+                // Temporary ad access first; paid Premium is purchased in Telegram.
+                showRewardedAd { connectToTelegramAfterAd() }
                 return true
             }
             R.id.nav_donate -> {
