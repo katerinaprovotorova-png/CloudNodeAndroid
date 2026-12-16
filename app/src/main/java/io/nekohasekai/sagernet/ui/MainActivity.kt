@@ -738,8 +738,6 @@ class MainActivity : ThemedActivity(),
         // retries this idempotent request if the device briefly loses network.
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val keepServerUser = premiumSessionPrefs.getBoolean("api_session_premium", false) ||
-                    premiumSessionPrefs.getBoolean("api_session_admin_link", false)
                 // Ad-created Android users are temporary: disconnect must remove
                 // the Marzban user, not merely stop its session. Paid/admin users
                 // remain managed by their respective account flows.
@@ -1284,8 +1282,6 @@ class MainActivity : ThemedActivity(),
                 if (apiSessionTracked && !DataStore.serviceState.canStop &&
                     (localTunnelWasConnected || cleanupPending)) {
                     try {
-                        val keepServerUser = premiumSessionPrefs.getBoolean("api_session_premium", false) ||
-                            premiumSessionPrefs.getBoolean("api_session_admin_link", false)
                         api.post(
                             if (cleanupPending) "/api/v1/session/abort"
                             else "/api/v1/session/stop"
