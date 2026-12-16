@@ -1545,7 +1545,12 @@ class MainActivity : ThemedActivity(),
         binding.fab.isEnabled = true
         cloudNodeHomeConnectButton?.isEnabled = true
         cloudNodeHomeConnectButton?.alpha = 1f
-        if (it) snackbar(R.string.vpn_permission_denied).show()
+        if (it) {
+            // Android VPN permission was denied; release the temporary server-side
+            // session instead of leaving its Marzban user orphaned.
+            stopCloudNodeSession()
+            snackbar(R.string.vpn_permission_denied).show()
+        }
     }
 
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
