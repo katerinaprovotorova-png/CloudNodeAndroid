@@ -633,7 +633,9 @@ class MainActivity : ThemedActivity(),
                 // The server owns Marzban provisioning and returns a short-lived profile.
                 stage = "Получение VPN-профиля"
                 android.util.Log.i("CloudNodeConnect", "STEP 5: $stage")
-                val profileResponse = api.get("/api/v1/vpn/profile")
+                val profileResponse = api.get(
+                    if (adminLink) "/api/v1/admin-link/profile" else "/api/v1/vpn/profile"
+                )
                 val profileLink = profileResponse.optString("profile_link")
                 if (profileLink.isBlank()) {
                     throw IllegalStateException("Сервер не вернул VPN-профиль")
@@ -1205,7 +1207,7 @@ class MainActivity : ThemedActivity(),
             try {
                 if (cloudNodeLink) {
                     io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                        .post("/api/v1/admin-link/revoke")
+                        .delete("/api/v1/admin-link")
                 }
                 val profileId = premiumSessionPrefs.getLong(
                     if (cloudNodeLink) "admin_profile_id" else "external_profile_id", 0L
