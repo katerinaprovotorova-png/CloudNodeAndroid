@@ -59,6 +59,8 @@ class CloudNodeApi(context: Context) {
     fun post(path: String, body: JSONObject = JSONObject()): JSONObject =
         execute(path, "POST", body, true)
 
+    fun delete(path: String): JSONObject = execute(path, "DELETE", null, true)
+
     private fun execute(
         path: String,
         method: String,
@@ -77,6 +79,7 @@ class CloudNodeApi(context: Context) {
             "POST" -> builder.post(
                 (body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA_TYPE)
             )
+            "DELETE" -> builder.delete()
             else -> throw IllegalArgumentException("Unsupported HTTP method: $method")
         }
 
