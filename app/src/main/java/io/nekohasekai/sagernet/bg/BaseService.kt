@@ -92,18 +92,27 @@ class BaseService {
             if (s == State.Connected) {
                 premiumSessionJob?.cancel()
                 val premiumAccess = prefs.getBoolean("premium_access_confirmed", false)
-                val externalProfileAccess = prefs.getBoolean("external_profile_access_confirmed", false)
+                // A third-party session is armed only by MainActivity after a
+                // completed rewarded ad. Start its local one-hour clock here,
+                // inside the VPN service, so it keeps running if the Activity closes.
+                val externalProfileAccess =
+                    prefs.getBoolean("external_profile_active", false) &&
+                    prefs.getBoolean("external_profile_session_pending", false)
                 if (premiumAccess || externalProfileAccess) {
                     val limitMs = 60L * 60L * 1000L
                     val now = System.currentTimeMillis()
-                    val savedExpiry = prefs.getLong("premium_session_expires_at", 0L)
-                    val expiresAt = if (savedExpiry > 0L) {
-                        savedExpiry
+                    val expiryKey = if (externalProfileAccess) {
+                        "external_profile_session_expires_at"
                     } else {
-                        (now + limitMs).also {
-                            prefs.edit().putLong("premium_session_expires_at", it).apply()
-                        }
+                        "premium_session_expires_at"
                     }
+                    val savedExpiry = prefs.getLong(expiryKey, 0L)
+                    val expiresAt = if (savedExpiry > 0L) savedExpiry else now + limitMs
+                    prefs.edit()
+                        .putLong(expiryKey, expiresAt)
+                        .putBoolean("external_profile_session_pending", false)
+                        .putBoolean("external_profile_access_confirmed", externalProfileAccess)
+                        .apply()
                     premiumSessionJob = premiumSessionScope.launch {
                         while (isActive) {
                             val remaining = expiresAt - System.currentTimeMillis()
@@ -117,7 +126,9 @@ class BaseService {
                                     else "premium_session_expired",
                                     true
                                 )
-                                .remove("premium_session_expires_at")
+                                .putBoolean("external_profile_access_confirmed", false)
+                                .putBoolean("external_profile_session_pending", false)
+                                .remove(expiryKey)
                                 .apply()
                             service.stopRunner(
                                 false,
@@ -133,7 +144,9 @@ class BaseService {
                 if (s == State.Stopped) {
                     prefs.edit()
                         .remove("premium_session_expires_at")
+                        .remove("external_profile_session_expires_at")
                         .putBoolean("external_profile_access_confirmed", false)
+                        .putBoolean("external_profile_session_pending", false)
                         .apply()
                 }
             }
