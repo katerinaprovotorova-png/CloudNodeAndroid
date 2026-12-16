@@ -615,6 +615,11 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_active", true)
                     .putBoolean("api_session_premium", isPremium)
                     .putBoolean("api_session_admin_link", adminLink)
+                    // This session is being provisioned; do not mistake the
+                    // not-yet-started Android tunnel for a user disconnect.
+                    .putBoolean("api_session_connect_requested", false)
+                    .putBoolean("api_session_local_connected", false)
+                    .putBoolean("api_session_cleanup_pending", false)
                     .apply()
 
                 // The server owns Marzban provisioning and returns a short-lived profile.
@@ -682,6 +687,12 @@ class MainActivity : ThemedActivity(),
 
                 android.util.Log.i("CloudNodeConnect", "STEP 7: Profile imported; requesting Android VPN connection")
                 runOnUiThread {
+                    // Mark the local tunnel launch before requesting Android VPN
+                    // permission. The stats poll must not delete the Marzban user
+                    // during the short interval before the tunnel reaches Connected.
+                    premiumSessionPrefs.edit()
+                        .putBoolean("api_session_connect_requested", true)
+                        .apply()
                     snackbar("VPN-сеанс получен. Подключаем...")
                         .show()
                     connect.launch(null)
@@ -701,6 +712,9 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_active", apiSessionStarted && !stopConfirmed)
                     .putBoolean("api_session_premium", apiSessionStarted && !stopConfirmed && isPremium)
                     .putBoolean("api_session_admin_link", apiSessionStarted && !stopConfirmed && adminLink)
+                    .putBoolean("api_session_connect_requested", false)
+                    .putBoolean("api_session_local_connected", false)
+                    .putBoolean("api_session_cleanup_pending", apiSessionStarted && !stopConfirmed)
                     .putBoolean("premium_access_confirmed", false)
                     .apply()
                 runOnUiThread {
@@ -730,6 +744,9 @@ class MainActivity : ThemedActivity(),
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_premium", false)
                     .putBoolean("api_session_admin_link", false)
+                    .putBoolean("api_session_connect_requested", false)
+                    .putBoolean("api_session_local_connected", false)
+                    .putBoolean("api_session_cleanup_pending", false)
                     .apply()
             } catch (e: Exception) {
                 android.util.Log.w("CloudNodeSession", "Не удалось подтвердить остановку сессии; повторим запрос", e)
@@ -1253,17 +1270,26 @@ class MainActivity : ThemedActivity(),
                 val adminLinked = premiumSessionPrefs.getBoolean("admin_link_active", false)
                 val premiumTracked = premiumSessionPrefs.getBoolean("api_session_premium", false)
                 val externalProfileActive = premiumSessionPrefs.getBoolean("external_profile_active", false)
-                // Retry a failed server-side stop after the local tunnel has stopped.
-                if (apiSessionTracked && !DataStore.serviceState.canStop) {
+                val localTunnelWasConnected = premiumSessionPrefs.getBoolean("api_session_local_connected", false)
+                val cleanupPending = premiumSessionPrefs.getBoolean("api_session_cleanup_pending", false)
+                // Retry cleanup only after a real local connection/disconnect, or
+                // when an earlier failed provisioning cleanup is explicitly pending.
+                // Never delete a freshly-created Marzban user while Android is still
+                // importing the profile or waiting for the VPN permission dialog.
+                if (apiSessionTracked && !DataStore.serviceState.canStop &&
+                    (localTunnelWasConnected || cleanupPending)) {
                     try {
-                        api.post("/api/v1/session/stop")
+                        api.post(if (cleanupPending) "/api/v1/session/abort" else "/api/v1/session/stop")
                         premiumSessionPrefs.edit()
                             .putBoolean("api_session_active", false)
                             .putBoolean("api_session_premium", false)
                             .putBoolean("api_session_admin_link", false)
+                            .putBoolean("api_session_connect_requested", false)
+                            .putBoolean("api_session_local_connected", false)
+                            .putBoolean("api_session_cleanup_pending", false)
                             .apply()
                     } catch (e: Exception) {
-                        android.util.Log.w("CloudNodeSession", "Повторная отправка session/stop не удалась", e)
+                        android.util.Log.w("CloudNodeSession", "Повторная очистка CloudNode-сеанса не удалась", e)
                     }
                 }
                 if (externalProfileActive) {
@@ -1408,11 +1434,11 @@ class MainActivity : ThemedActivity(),
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
-            "●  VPN подключён"
+            "●  В сети"
         } else if (state == BaseService.State.Connecting) {
             "◌  Подключение к VPN..."
         } else {
-            "○  VPN не подключён"
+            "○  Сеть не доступна"
         }
         cloudNodeHomeStatus?.setTextColor(
             if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
@@ -1445,6 +1471,23 @@ class MainActivity : ThemedActivity(),
                 cloudNodeHomeConnectButton?.isEnabled = true
                 cloudNodeHomeConnectButton?.alpha = 1f
             }
+        }
+
+        if (state == BaseService.State.Connected) {
+            premiumSessionPrefs.edit()
+                .putBoolean("api_session_connect_requested", false)
+                .putBoolean("api_session_local_connected", true)
+                .putBoolean("api_session_cleanup_pending", false)
+                .apply()
+        }
+
+        if (state == BaseService.State.Stopped &&
+            premiumSessionPrefs.getBoolean("api_session_active", false) &&
+            (premiumSessionPrefs.getBoolean("api_session_connect_requested", false) ||
+                premiumSessionPrefs.getBoolean("api_session_local_connected", false))) {
+            // If Android failed to establish the tunnel, or the user disconnected,
+            // release the temporary server-side user now (with retry if offline).
+            stopCloudNodeSession()
         }
 
         if (state == BaseService.State.Connected &&
