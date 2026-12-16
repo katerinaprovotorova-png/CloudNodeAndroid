@@ -46,8 +46,8 @@ Add a clearly visible home-screen action: **Добавить ссылку из �
 2. If the clipboard is empty, show a clear message.
 3. Validate basic URI/format locally for helpful feedback, but treat local parsing as syntax validation only.
 4. Show a confirmation preview without exposing the full secret link in logs or analytics.
-5. Submit the link over HTTPS to the authenticated CloudNode API.
-6. The API verifies ownership against Marzban and returns a stable account identifier plus the canonical profile/link data needed by the app.
+5. Submit every supported VLESS/VMess/Trojan/subscription link over HTTPS to the authenticated CloudNode API, regardless of hostname. Hostname is not proof of ownership: an administrator-provisioned CloudNode user's link may use a non-cloudnodes.ru host.
+6. The API extracts the account identity from the link and checks for an exact match against users/configurations in the configured CloudNode Marzban instance. On a match, it binds the exact user and returns a stable account identifier plus canonical profile data. If there is no match, it returns HTTP 404 without side effects; Android then stores the link as external. Authentication, network, and server errors must never be treated as external.
 7. Persist the admin access type and binding on the device only after server validation succeeds.
 8. Import/update the corresponding local VPN profile without clearing unrelated profiles or groups.
 9. On app restart, restore the bound profile/status from the API.
@@ -71,7 +71,7 @@ Add a clearly visible home-screen action: **Добавить ссылку из �
 
 The Android client uses these authenticated routes for the administrator-linked mode:
 
-- `POST /api/v1/admin-link/import` with JSON `{"link":"<clipboard value>"}`. The API must validate the link against the configured CloudNode Marzban instance, bind the exact existing user to the device, and return `{"profile_link":"<canonical profile>","username":"<marzban username>"}`. Reject third-party links and arbitrary VLESS accounts.
+- Android sends every supported pasted link to `POST /api/v1/admin-link/import` with JSON `{"link":"<clipboard value>"}`, regardless of hostname. The API must extract the account identity and validate an exact match against the configured CloudNode Marzban instance. On match, bind the exact existing user and return `{"profile_link":"<canonical profile>","username":"<marzban username>"}`. If there is no exact match, return HTTP 404 without side effects; Android then stores the link as external. Do not classify by hostname, and do not treat network/auth/server errors as external links. Reject arbitrary or unverifiable VLESS accounts.
 - `GET /api/v1/admin-link/status` returns `available`, `remaining_seconds`, `traffic_limit_bytes`, and `traffic_used_bytes`.
 - `POST /api/v1/admin-link/reward` is called only from the Yandex SDK `onRewarded` callback. It renews the already-bound Marzban user for 3600 seconds and a fresh 5 GB allowance. The username and profile identity remain unchanged. Usage-counter reset must target only the bound user and be safe against duplicate requests.
 - After a successful admin reward, the client uses the existing `POST /api/v1/session/start`, `GET /api/v1/vpn/profile`, `GET /api/v1/session/status`, and `POST /api/v1/session/stop` session routes.
