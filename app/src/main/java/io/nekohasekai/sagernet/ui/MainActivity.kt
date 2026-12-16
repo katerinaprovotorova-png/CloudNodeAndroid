@@ -510,7 +510,7 @@ class MainActivity : ThemedActivity(),
         if (isFinishing || isDestroyed) return
         MaterialAlertDialogBuilder(this)
             .setTitle("Время подключения завершено")
-            .setMessage("Сеанс стороннего подключения ограничен 60 минутами. Профиль сохранён на устройстве. Чтобы подключиться снова, посмотрите рекламу.")
+            .setMessage("Стороннее подключение ограничено одним часом или 5 ГБ трафика. Ссылка сохранена на устройстве. Для нового подключения снова потребуется реклама.")
             .setPositiveButton("Посмотреть рекламу") { _, _ ->
                 showRewardedAd { startExternalProfileSession() }
             }
@@ -1559,6 +1559,18 @@ class MainActivity : ThemedActivity(),
 
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
         binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
+        val externalLinkActive = premiumSessionPrefs.getBoolean("external_profile_active", false)
+        val trafficLimit = 5L * 1024L * 1024L * 1024L
+        if (externalLinkActive && DataStore.serviceState == BaseService.State.Connected &&
+            stats.txTotal + stats.rxTotal >= trafficLimit &&
+            !premiumSessionPrefs.getBoolean("external_profile_session_expired", false)
+        ) {
+            premiumSessionPrefs.edit()
+                .putBoolean("external_profile_session_expired", true)
+                .putBoolean("external_profile_access_confirmed", false)
+                .apply()
+            SagerNet.stopService()
+        }
     }
 
     override fun cbTrafficUpdate(data: TrafficData) {
