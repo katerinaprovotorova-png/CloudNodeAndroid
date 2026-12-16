@@ -631,7 +631,7 @@ class MainActivity : ThemedActivity(),
                 // If stop cannot be confirmed, preserve the marker so status polling retries it.
                 var stopConfirmed = false
                 try {
-                    api.post("/api/v1/session/stop")
+                    api.post("/api/v1/session/abort")
                     stopConfirmed = true
                 } catch (stopError: Exception) {
                     android.util.Log.w("CloudNodeConnect", "Could not stop failed API session; cleanup will be retried", stopError)
