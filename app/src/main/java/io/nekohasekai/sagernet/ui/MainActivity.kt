@@ -1268,17 +1268,6 @@ class MainActivity : ThemedActivity(),
                         cloudNodeHomeStats?.text =
                             "Остаток времени: ${(seconds + 59L) / 60L} мин\nТрафик учитывается по тарифу стороннего сервера"
 
-                        if (remainingMillis <= 0L &&
-                            DataStore.serviceState == BaseService.State.Connected &&
-                            !premiumSessionPrefs.getBoolean("external_profile_session_expired", false)
-                        ) {
-                            premiumSessionPrefs.edit()
-                                .putBoolean("external_profile_session_expired", true)
-                                .putBoolean("external_profile_access_confirmed", false)
-                                .putBoolean("external_profile_session_pending", false)
-                                .apply()
-                            SagerNet.stopService()
-                        }
                     }
                 } else {
                     val expiresAt = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
@@ -1524,17 +1513,6 @@ class MainActivity : ThemedActivity(),
                 .putBoolean("api_session_cleanup_pending", false)
                 .apply()
 
-            // Start the third-party clock only after Android confirms the tunnel.
-            if (premiumSessionPrefs.getBoolean("external_profile_active", false) &&
-                premiumSessionPrefs.getBoolean("external_profile_session_pending", false)
-            ) {
-                premiumSessionPrefs.edit()
-                    .putLong("external_profile_session_expires_at", System.currentTimeMillis() + 60L * 60L * 1000L)
-                    .putBoolean("external_profile_session_pending", false)
-                    .putBoolean("external_profile_session_expired", false)
-                    .putBoolean("external_profile_access_confirmed", true)
-                    .apply()
-            }
         }
 
         if (state == BaseService.State.Stopped &&
