@@ -738,8 +738,13 @@ class MainActivity : ThemedActivity(),
         // retries this idempotent request if the device briefly loses network.
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                val keepServerUser = premiumSessionPrefs.getBoolean("api_session_premium", false) ||
+                    premiumSessionPrefs.getBoolean("api_session_admin_link", false)
+                // Ad-created Android users are temporary: disconnect must remove
+                // the Marzban user, not merely stop its session. Paid/admin users
+                // remain managed by their respective account flows.
                 io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                    .post("/api/v1/session/stop")
+                    .post(if (keepServerUser) "/api/v1/session/stop" else "/api/v1/session/abort")
                 premiumSessionPrefs.edit()
                     .putBoolean("api_session_active", false)
                     .putBoolean("api_session_premium", false)
@@ -1279,7 +1284,12 @@ class MainActivity : ThemedActivity(),
                 if (apiSessionTracked && !DataStore.serviceState.canStop &&
                     (localTunnelWasConnected || cleanupPending)) {
                     try {
-                        api.post(if (cleanupPending) "/api/v1/session/abort" else "/api/v1/session/stop")
+                        val keepServerUser = premiumSessionPrefs.getBoolean("api_session_premium", false) ||
+                            premiumSessionPrefs.getBoolean("api_session_admin_link", false)
+                        api.post(
+                            if (cleanupPending || !keepServerUser) "/api/v1/session/abort"
+                            else "/api/v1/session/stop"
+                        )
                         premiumSessionPrefs.edit()
                             .putBoolean("api_session_active", false)
                             .putBoolean("api_session_premium", false)
