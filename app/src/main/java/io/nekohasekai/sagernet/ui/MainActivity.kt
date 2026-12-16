@@ -997,7 +997,7 @@ class MainActivity : ThemedActivity(),
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { handleCloudNodeConnectClick() }
-                addView(label("Подключить VPN", 16f, white, true).apply {
+                addView(label("Включить", 16f, white, true).apply {
                     gravity = android.view.Gravity.CENTER
                 })
                 addView(label("Посмотрите короткую рекламу для бесплатного подключения", 10f, white).apply {
@@ -1440,7 +1440,7 @@ class MainActivity : ThemedActivity(),
                 cloudNodeHomeConnectButton?.alpha = 0.75f
             }
             else -> {
-                connectTitle?.text = "Подключиться"
+                connectTitle?.text = "Включить"
                 connectSubtitle?.text = "Посмотрите короткую рекламу для бесплатного подключения"
                 cloudNodeHomeConnectButton?.isEnabled = true
                 cloudNodeHomeConnectButton?.alpha = 1f
