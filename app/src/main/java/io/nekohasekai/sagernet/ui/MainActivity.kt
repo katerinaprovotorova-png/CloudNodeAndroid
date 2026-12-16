@@ -571,14 +571,14 @@ class MainActivity : ThemedActivity(),
                     }
 
                     // Do not continue to session/profile import on HTTP 200 alone.
-                    // The API returns "granted" only after it has provisioned the
-                    // temporary Marzban account and stored the ad grant.
-                    if (!grant.optBoolean("granted", false)) {
-                        throw IllegalStateException(
-                            "Сервер не подтвердил выдачу временного доступа в Marzban"
-                        )
-                    }
+                    // For Android ad access, the API must confirm provisioning and
+                    // return the exact 30-minute / 250-MiB grant.
                     if (!adminLink) {
+                        if (!grant.optBoolean("granted", false)) {
+                            throw IllegalStateException(
+                                "Сервер не подтвердил выдачу временного доступа в Marzban"
+                            )
+                        }
                         val grantedType = grant.optString("access_type")
                         val grantedSeconds = grant.optLong("duration_seconds", -1L)
                         val grantedTraffic = grant.optLong("traffic_limit_bytes", -1L)
