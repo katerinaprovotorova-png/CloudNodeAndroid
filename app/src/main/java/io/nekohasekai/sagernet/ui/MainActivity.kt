@@ -349,14 +349,16 @@ class MainActivity : ThemedActivity(),
             return
         }
         if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
-            if (premiumSessionPrefs.getBoolean("external_profile_session_expired", false)) {
-                showRewardedAd { startExternalProfileSession() }
-            } else {
-                startExternalProfileSession()
+            showRewardedAd { startExternalProfileSession() }
+            return
+        }
+        if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
+            showRewardedAd {
+                startCloudNodeSession(isPremium = false, adminLink = true, grantReward = true)
             }
             return
         }
-        // Premium users connect directly; free/admin access still requires a
+        // Premium users connect directly; ordinary free access still requires a
         // confirmed rewarded-ad callback before the server grants access.
         checkPaidStatus { isPaid ->
             if (isPaid) {
@@ -570,31 +572,19 @@ class MainActivity : ThemedActivity(),
                         api.post("/api/v1/access/reward", rewardRequest)
                     }
 
-                    // Do not continue to session/profile import on HTTP 200 alone.
-                    // For Android ad access, the API must confirm provisioning and
-                    // return the exact 30-minute / 250-MiB grant.
-                    if (!adminLink) {
-                        if (!grant.optBoolean("granted", false)) {
-                            throw IllegalStateException(
-                                "Сервер не подтвердил выдачу временного доступа в Marzban"
-                            )
-                        }
-                        val grantedType = grant.optString("access_type")
-                        val grantedSeconds = grant.optLong("duration_seconds", -1L)
-                        val grantedTraffic = grant.optLong("traffic_limit_bytes", -1L)
-                        if (grantedType != "ad" ||
-                            grantedSeconds != 30L * 60L ||
-                            grantedTraffic != 250L * 1024L * 1024L
-                        ) {
-                            throw IllegalStateException(
-                                "Сервер вернул неверные параметры рекламного доступа " +
-                                    "(тип=$grantedType, время=$grantedSeconds сек., трафик=$grantedTraffic байт)"
-                            )
-                        }
-                        android.util.Log.i(
-                            "CloudNodeConnect",
-                            "STEP 3 OK: ad grant confirmed; Marzban provisioning acknowledged; " +
-                                "duration=$grantedSeconds sec, traffic=$grantedTraffic bytes"
+                    if (!grant.optBoolean("granted", false)) {
+                        throw IllegalStateException("Сервер не подтвердил выдачу рекламного доступа")
+                    }
+                    val grantedSeconds = grant.optLong("duration_seconds", -1L)
+                    val grantedTraffic = grant.optLong("traffic_limit_bytes", -1L)
+                    val expectedSeconds = if (adminLink) 60L * 60L else 30L * 60L
+                    val expectedTraffic = if (adminLink) 5L * 1024L * 1024L * 1024L
+                        else 250L * 1024L * 1024L
+                    if (grantedSeconds != expectedSeconds || grantedTraffic != expectedTraffic) {
+                        throw IllegalStateException(
+                            "Сервер вернул неверные параметры рекламного доступа " +
+                                "(время=$grantedSeconds сек., трафик=$grantedTraffic байт; " +
+                                "ожидалось $expectedSeconds сек. и $expectedTraffic байт)"
                         )
                     }
                 }
@@ -630,21 +620,18 @@ class MainActivity : ThemedActivity(),
                 if (profileLink.isBlank()) {
                     throw IllegalStateException("Сервер не вернул VPN-профиль")
                 }
-                if (!isPremium && !adminLink) {
+                if (!isPremium) {
+                    val expectedProfileLimit = if (adminLink) 5L * 1024L * 1024L * 1024L
+                        else 250L * 1024L * 1024L
                     val profileLimit = profileResponse.optLong("traffic_limit_bytes", -1L)
                     val profileUsed = profileResponse.optLong("traffic_used_bytes", -1L)
-                    if (profileLimit != 250L * 1024L * 1024L || profileUsed < 0L || profileUsed >= profileLimit) {
+                    if (profileLimit != expectedProfileLimit || profileUsed < 0L || profileUsed >= profileLimit) {
+                        val expectedLabel = if (adminLink) "5 ГБ" else "250 МБ"
                         throw IllegalStateException(
-                            "Профиль Marzban не подтвердил лимит 250 МБ " +
+                            "Профиль Marzban не подтвердил лимит $expectedLabel " +
                                 "(лимит=$profileLimit, использовано=$profileUsed байт)"
                         )
                     }
-                    android.util.Log.i(
-                        "CloudNodeConnect",
-                        "STEP 5 OK: temporary Marzban profile confirmed; " +
-                            "trafficLimit=$profileLimit, trafficUsed=$profileUsed"
-                    )
-                }
 
                 stage = "Проверка и импорт VPN-профиля"
                 android.util.Log.i("CloudNodeConnect", "STEP 6: $stage")
@@ -738,9 +725,8 @@ class MainActivity : ThemedActivity(),
         // retries this idempotent request if the device briefly loses network.
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                // Ad-created Android users are temporary: disconnect must remove
-                // the Marzban user, not merely stop its session. Paid/admin users
-                // remain managed by their respective account flows.
+                // Ordinary disconnect stops only the active session.
+                // The CloudNode Marzban user is retained until explicit link refusal.
                 io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
                     .post("/api/v1/session/stop")
                 premiumSessionPrefs.edit()
@@ -1028,10 +1014,9 @@ class MainActivity : ThemedActivity(),
 
             val adminActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             adminActions.addView(actionButton("Добавить ссылку из буфера обмена", {
-                importLinkFromClipboard()
-            }))
-            adminActions.addView(actionButton("Отказаться от доступа по ссылке", {
-                confirmAdminLinkRevocation()
+                if (premiumSessionPrefs.getBoolean("admin_link_active", false) ||
+                    premiumSessionPrefs.getBoolean("external_profile_active", false)) revokeDirectLink()
+                else importLinkFromClipboard()
             }))
             adminLinkActions = adminActions
             page.addView(adminActions, LinearLayout.LayoutParams(
@@ -1122,10 +1107,12 @@ class MainActivity : ThemedActivity(),
 
 
     private fun refreshAdminLinkUi() {
-        val linked = premiumSessionPrefs.getBoolean("admin_link_active", false)
+        val linked = premiumSessionPrefs.getBoolean("admin_link_active", false) ||
+            premiumSessionPrefs.getBoolean("external_profile_active", false)
         adminLinkActions?.visibility = View.VISIBLE
-        adminLinkActions?.getChildAt(0)?.visibility = View.VISIBLE
-        adminLinkActions?.getChildAt(1)?.visibility = if (linked) View.VISIBLE else View.GONE
+        (adminLinkActions?.getChildAt(0) as? Button)?.text =
+            if (linked) "Отказаться от использования прямой ссылки"
+            else "Добавить ссылку из буфера обмена"
     }
 
     private fun importAdminLinkFromClipboard(link: String) {
@@ -1176,41 +1163,54 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    private fun confirmAdminLinkRevocation() {
-        if (!premiumSessionPrefs.getBoolean("admin_link_active", false)) return
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Отказаться от доступа по ссылке?")
-            .setMessage("Будет удалён именно привязанный пользователь из CloudNode Marzban. Продолжить?")
-            .setNegativeButton("Оставить доступ", null)
-            .setPositiveButton("Отказаться и удалить") { _, _ ->
-                // Stop the local tunnel before the server deletes the linked user.
-                if (DataStore.serviceState.canStop) SagerNet.stopService()
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
-                        val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                        api.post("/api/v1/session/stop")
-                        api.post("/api/v1/admin-link/revoke")
-                        val profileId = premiumSessionPrefs.getLong("admin_profile_id", 0L)
-                        val groupId = premiumSessionPrefs.getLong("admin_profile_group_id", 0L)
-                        if (profileId > 0L && groupId > 0L) ProfileManager.deleteProfile(groupId, profileId)
-                        premiumSessionPrefs.edit()
-                            .putBoolean("admin_link_active", false)
-                            .remove("admin_link_username")
-                            .remove("admin_profile_id")
-                            .remove("admin_profile_group_id")
-                            .putBoolean("api_session_active", false)
-                            .putBoolean("api_session_admin_link", false)
-                            .apply()
-                        runOnUiThread {
-                            refreshAdminLinkUi()
-                            snackbar("Доступ по ссылке отключён.").show()
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread { snackbar("Не удалось отказаться от доступа: ${e.readableMessage}").show() }
-                    }
+    private fun revokeDirectLink() {
+        val cloudNodeLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
+        val externalLink = premiumSessionPrefs.getBoolean("external_profile_active", false)
+        if (!cloudNodeLink && !externalLink) return
+        if (DataStore.serviceState.canStop) SagerNet.stopService()
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                if (cloudNodeLink) {
+                    io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                        .post("/api/v1/admin-link/revoke")
                 }
+                val profileId = premiumSessionPrefs.getLong(
+                    if (cloudNodeLink) "admin_profile_id" else "external_profile_id", 0L
+                )
+                val groupId = premiumSessionPrefs.getLong(
+                    if (cloudNodeLink) "admin_profile_group_id" else "external_profile_group_id", 0L
+                )
+                if (profileId > 0L && groupId > 0L) ProfileManager.deleteProfile(groupId, profileId)
+                premiumSessionPrefs.edit()
+                    .putBoolean("admin_link_active", false)
+                    .putBoolean("external_profile_active", false)
+                    .putBoolean("external_profile_access_confirmed", false)
+                    .putBoolean("external_profile_session_expired", false)
+                    .putBoolean("api_session_active", false)
+                    .putBoolean("api_session_admin_link", false)
+                    .putBoolean("api_session_connect_requested", false)
+                    .putBoolean("api_session_local_connected", false)
+                    .putBoolean("api_session_cleanup_pending", false)
+                    .remove("admin_link_username")
+                    .remove("admin_profile_id")
+                    .remove("admin_profile_group_id")
+                    .remove("external_profile_id")
+                    .remove("external_profile_group_id")
+                    .remove("premium_session_expires_at")
+                    .apply()
+                runOnUiThread {
+                    refreshAdminLinkUi()
+                    cloudNodeHomeStats?.text = "Остаток времени: —\nИспользовано: —\nОсталось трафика: —"
+                    snackbar(
+                        if (cloudNodeLink) "Прямая ссылка CloudNode удалена, пользователь удалён с нашего сервера."
+                        else "Сторонняя ссылка удалена из приложения. На чужом сервере ничего не изменено."
+                    ).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { snackbar("Не удалось отказаться от использования ссылки: " + e.readableMessage).show() }
             }
-            .show()
+        }
     }
 
     private fun openCloudNodeTelegram() {
