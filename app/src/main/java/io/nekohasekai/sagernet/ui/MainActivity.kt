@@ -883,7 +883,7 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             statusCard.addView(label("СОСТОЯНИЕ ПОДКЛЮЧЕНИЯ", 11f, muted, true))
-            cloudNodeHomeStatus = label("●  VPN не подключён", 19f, white, true).apply {
+            cloudNodeHomeStatus = label("○  Сеть не доступна", 19f, white, true).apply {
                 setPadding(0, dp(10), 0, 0)
             }
             statusCard.addView(cloudNodeHomeStatus)
@@ -1336,11 +1336,11 @@ class MainActivity : ThemedActivity(),
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
-            "●  VPN подключён"
+            "●  Сеть доступна"
         } else if (state == BaseService.State.Connecting) {
             "◌  Подключение к VPN..."
         } else {
-            "○  VPN не подключён"
+            "○  Сеть не доступна"
         }
         cloudNodeHomeStatus?.setTextColor(
             if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
