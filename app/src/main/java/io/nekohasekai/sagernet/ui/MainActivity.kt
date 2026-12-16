@@ -98,7 +98,6 @@ class MainActivity : ThemedActivity(),
     private var rewardedAd: RewardedAd? = null
     private var rewardedAdLoading = false
     private var cloudNodeSessionStarting = false
-    private var inviteRequestInProgress = false
     private var rewardedAdLoadError: String? = null
 
     // Access origin is explicit in every API request. The server remains the
@@ -106,7 +105,6 @@ class MainActivity : ThemedActivity(),
     private enum class CloudNodeAccessSource(val apiValue: String) {
         ANDROID_AD("android_ad"),
         TELEGRAM_PREMIUM("telegram_premium"),
-        INVITE("invite"),
         ADMIN_LINK("admin_link")
     }
 
@@ -964,25 +962,6 @@ class MainActivity : ThemedActivity(),
             ).apply { bottomMargin = dp(14) })
             refreshAdminLinkUi()
 
-            val inviteButton = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                background = rounded(android.graphics.Color.rgb(37, 53, 77), 14)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { requestCloudNodeInviteLink() }
-                addView(label("Пригласить друга", 15f, android.graphics.Color.rgb(220, 232, 248), true).apply {
-                    gravity = android.view.Gravity.CENTER
-                })
-                addView(label("Получить 1 час / 750 МБ за друга", 10f, muted).apply {
-                    gravity = android.view.Gravity.CENTER
-                })
-            }
-            page.addView(inviteButton, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
-            ).apply { bottomMargin = dp(12) })
-
             val premiumCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(18), dp(12), dp(18), dp(12))
@@ -1164,43 +1143,6 @@ class MainActivity : ThemedActivity(),
         } catch (_: Exception) {
             launchCustomTab("https://t.me/CloudNodeBot?start=from_app_android")
         }
-    }
-
-    private fun requestCloudNodeInviteLink() {
-        if (inviteRequestInProgress) {
-            snackbar("Ссылка приглашения уже запрашивается. Подождите.").show()
-            return
-        }
-        inviteRequestInProgress = true
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                    ?: throw IllegalStateException("Не удалось определить устройство")
-                // Register silently, then immediately open Android's system share chooser.
-                api.ensureDeviceToken(deviceId)
-                val response = api.post(
-                    "/api/v1/referral/link",
-                    JSONObject().put("access_source", CloudNodeAccessSource.INVITE.apiValue)
-                )
-                val inviteUrl = response.optString("invite_url").trim()
-                if (inviteUrl.isBlank()) throw IllegalStateException("Сервер не вернул ссылку приглашения")
-                runOnUiThread { shareCloudNodeInvite(inviteUrl) }
-            } catch (e: Exception) {
-                runOnUiThread { snackbar("Не удалось получить ссылку приглашения: ${e.readableMessage}").show() }
-            } finally {
-                inviteRequestInProgress = false
-            }
-        }
-    }
-
-    private fun shareCloudNodeInvite(inviteUrl: String) {
-        if (isFinishing || isDestroyed) return
-        val share = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "Попробуй CloudNode — VPN в один клик: $inviteUrl")
-        }
-        startActivity(Intent.createChooser(share, "Пригласить друга"))
     }
 
     /**
