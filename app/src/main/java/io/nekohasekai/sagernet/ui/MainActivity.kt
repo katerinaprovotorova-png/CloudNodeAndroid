@@ -317,6 +317,42 @@ class MainActivity : ThemedActivity(),
         ad.show(this)
     }
 
+    /**
+     * Admin-link rewards are protected by a one-time server-issued attempt.
+     * Prepare it before showing the ad, then pass the same ID only after Yandex
+     * confirms the reward and the ad has been dismissed.
+     */
+    private fun showAdminLinkRewardedAd() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                    ?: throw IllegalStateException("Не удалось определить устройство")
+                api.ensureDeviceToken(deviceId)
+                val prepared = api.post("/api/v1/admin-link/reward/prepare")
+                val attemptId = prepared.optString("attempt_id").trim()
+                if (attemptId.isBlank()) {
+                    throw IllegalStateException("Сервер не подготовил рекламную попытку")
+                }
+                runOnUiThread {
+                    showRewardedAd {
+                        startCloudNodeSession(
+                            isPremium = false,
+                            adminLink = true,
+                            adminLinkAttemptId = attemptId,
+                            grantReward = true
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("CloudNodeConnect", "Admin-link reward preparation failed", e)
+                runOnUiThread {
+                    snackbar("Не удалось подготовить рекламный доступ: ${e.message ?: "ошибка API"}").show()
+                }
+            }
+        }
+    }
+
     // ================= СОЗДАНИЕ СЕАНСА ЧЕРЕЗ CLOUDNODE API =================
 
     private fun handleCloudNodeShortcut(shortcutIntent: Intent?) {
@@ -353,9 +389,7 @@ class MainActivity : ThemedActivity(),
             return
         }
         if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
-            showRewardedAd {
-                startCloudNodeSession(isPremium = false, adminLink = true, grantReward = true)
-            }
+            showAdminLinkRewardedAd()
             return
         }
         // Paid Premium keeps its subscription flow. Every non-Premium VPN
@@ -368,11 +402,7 @@ class MainActivity : ThemedActivity(),
                 val adminLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
                 showRewardedAd {
                     if (adminLink) {
-                        startCloudNodeSession(
-                            isPremium = false,
-                            adminLink = true,
-                            grantReward = true
-                        )
+                        showAdminLinkRewardedAd()
                     } else {
                         fetchAndConnectTrialAfterReward()
                     }
@@ -525,6 +555,7 @@ class MainActivity : ThemedActivity(),
     private fun startCloudNodeSession(
         isPremium: Boolean,
         adminLink: Boolean = false,
+        adminLinkAttemptId: String? = null,
         grantReward: Boolean,
         openTelegramAfterConnect: Boolean = false
     ) {
@@ -575,11 +606,20 @@ class MainActivity : ThemedActivity(),
                     stage = if (adminLink) "Продление доступа администратора после рекламы"
                         else "Выдача стандартного доступа после рекламы"
                     android.util.Log.i("CloudNodeConnect", "STEP 3: $stage")
-                    val rewardRequest = JSONObject().put("access_source", accessSource.apiValue)
                     val grant = if (adminLink) {
-                        api.post("/api/v1/admin-link/reward", rewardRequest)
+                        val attemptId = adminLinkAttemptId?.trim().orEmpty()
+                        if (attemptId.isBlank()) {
+                            throw IllegalStateException("Не получен идентификатор рекламной попытки. Повторите подключение.")
+                        }
+                        api.post(
+                            "/api/v1/admin-link/reward",
+                            JSONObject().put("attempt_id", attemptId)
+                        )
                     } else {
-                        api.post("/api/v1/access/reward", rewardRequest)
+                        api.post(
+                            "/api/v1/access/reward",
+                            JSONObject().put("access_source", accessSource.apiValue)
+                        )
                     }
 
                     if (!grant.optBoolean("granted", false)) {
@@ -1092,7 +1132,7 @@ class MainActivity : ThemedActivity(),
                     premiumSessionPrefs.getBoolean("external_profile_active", false) ->
                         showRewardedAd { startExternalProfileSession() }
                     premiumSessionPrefs.getBoolean("admin_link_active", false) ->
-                        showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true, grantReward = true) }
+                        showAdminLinkRewardedAd()
                     else -> showRewardedAd { fetchAndConnectTrialAfterReward() }
                 }
                 return true
