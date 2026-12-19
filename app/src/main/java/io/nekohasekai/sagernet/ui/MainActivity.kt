@@ -629,7 +629,7 @@ class MainActivity : ThemedActivity(),
                     val grantedTraffic = grant.optLong("traffic_limit_bytes", -1L)
                     val expectedSeconds = if (adminLink) 60L * 60L else 30L * 60L
                     val expectedTraffic = if (adminLink) 5L * 1024L * 1024L * 1024L
-                        else 250L * 1024L * 1024L
+                        else 250_000_000L
                     if (grantedSeconds != expectedSeconds || grantedTraffic != expectedTraffic) {
                         throw IllegalStateException(
                             "Сервер вернул неверные параметры рекламного доступа " +
@@ -674,7 +674,7 @@ class MainActivity : ThemedActivity(),
                 }
                 if (!isPremium) {
                     val expectedProfileLimit = if (adminLink) 5L * 1024L * 1024L * 1024L
-                        else 250L * 1024L * 1024L
+                        else 250_000_000L
                     val profileLimit = profileResponse.optLong("traffic_limit_bytes", -1L)
                     val profileUsed = profileResponse.optLong("traffic_used_bytes", -1L)
                     if (profileLimit != expectedProfileLimit || profileUsed < 0L || profileUsed >= profileLimit) {
