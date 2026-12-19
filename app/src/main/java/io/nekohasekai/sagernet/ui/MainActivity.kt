@@ -1489,7 +1489,7 @@ class MainActivity : ThemedActivity(),
             .setCancelable(false)
             .setPositiveButton("Посмотреть рекламу") { _, _ ->
                 if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
-                    showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true, grantReward = true) }
+                    showAdminLinkRewardedAd()
                 } else {
                     showRewardedAd { fetchAndConnectTrialAfterReward() }
                 }
