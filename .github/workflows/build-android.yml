@@ -4,6 +4,19 @@ on:
   push:
     branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216" ]
   workflow_dispatch:
+    inputs:
+      cloudnode_api_base_url:
+        description: "HTTPS URL of the isolated CloudNode test API (leave empty for the configured default)"
+        required: false
+        type: string
+      cloudnode_banner_ad_unit_id:
+        description: "Yandex banner ad unit ID (leave empty to use the demo unit)"
+        required: false
+        type: string
+      cloudnode_rewarded_ad_unit_id:
+        description: "Yandex rewarded ad unit ID (leave empty to use the demo unit)"
+        required: false
+        type: string
 
 jobs:
   libcore:
@@ -88,12 +101,25 @@ jobs:
       - name: Build OSS Release APK
         env:
           BUILD_PLUGIN: none
+          CLOUDNODE_API_BASE_URL: ${{ inputs.cloudnode_api_base_url }}
+          CLOUDNODE_BANNER_AD_UNIT_ID: ${{ inputs.cloudnode_banner_ad_unit_id }}
+          CLOUDNODE_REWARDED_AD_UNIT_ID: ${{ inputs.cloudnode_rewarded_ad_unit_id }}
         run: |
           chmod +x run
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./run init action gradle
+          GRADLE_ARGS=()
+          if [ -n "${CLOUDNODE_API_BASE_URL:-}" ]; then
+            GRADLE_ARGS+=("-PCLOUDNODE_API_BASE_URL=${CLOUDNODE_API_BASE_URL}")
+          fi
+          if [ -n "${CLOUDNODE_BANNER_AD_UNIT_ID:-}" ]; then
+            GRADLE_ARGS+=("-PCLOUDNODE_BANNER_AD_UNIT_ID=${CLOUDNODE_BANNER_AD_UNIT_ID}")
+          fi
+          if [ -n "${CLOUDNODE_REWARDED_AD_UNIT_ID:-}" ]; then
+            GRADLE_ARGS+=("-PCLOUDNODE_REWARDED_AD_UNIT_ID=${CLOUDNODE_REWARDED_AD_UNIT_ID}")
+          fi
           for attempt in 1 2 3 4; do
-            if ./gradlew app:assembleOssRelease --no-daemon --max-workers=2; then
+            if ./gradlew app:assembleOssRelease --no-daemon --max-workers=2 "${GRADLE_ARGS[@]}"; then
               exit 0
             fi
             if [ "$attempt" -eq 4 ]; then
