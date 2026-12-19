@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 class CloudNodeApi(context: Context) {
 
     companion object {
-        private const val BASE_URL = "https://api.cloudnodes.ru:8443"
+        private val BASE_URL = BuildConfig.CLOUDNODE_API_BASE_URL.trimEnd('/')
         private const val PREFS = "cloudnode_api_auth"
         private const val DEVICE_TOKEN = "device_token"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
