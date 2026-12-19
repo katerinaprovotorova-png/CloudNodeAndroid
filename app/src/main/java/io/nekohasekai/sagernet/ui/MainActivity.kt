@@ -358,57 +358,44 @@ class MainActivity : ThemedActivity(),
             }
             return
         }
-        // Premium users connect directly; ordinary free access still requires a
-        // confirmed rewarded-ad callback before the server grants access.
+        // Paid Premium keeps its subscription flow. Every non-Premium VPN
+        // connection must obtain a fresh rewarded-ad callback first; remaining
+        // server-side access never bypasses a new ad.
         checkPaidStatus { isPaid ->
             if (isPaid) {
                 fetchAndConnectPremium()
             } else {
-                connectWithExistingAccessOrAd(
-                    adminLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
-                )
-            }
-        }
-    }
-
-    private fun connectWithExistingAccessOrAd(adminLink: Boolean) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val hasExistingAccess = try {
-                val api = io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
-                    ?: throw IllegalStateException("Не удалось определить устройство")
-                api.ensureDeviceToken(deviceId)
-                val access = api.get(
-                    if (adminLink) "/api/v1/admin-link/status" else "/api/v1/access/status"
-                )
-                val limit = access.optLong("traffic_limit_bytes", 0L)
-                val used = access.optLong("traffic_used_bytes", 0L)
-                access.optBoolean("available", false) &&
-                    access.optLong("remaining_seconds", 0L) > 0L &&
-                    (limit <= 0L || used < limit)
-            } catch (e: Exception) {
-                android.util.Log.w("CloudNodeAccess", "Не удалось проверить остаток доступа; запросим рекламу", e)
-                false
-            }
-
-            runOnUiThread {
-                if (hasExistingAccess) {
-                    startCloudNodeSession(isPremium = false, adminLink = adminLink, grantReward = false)
-                } else {
-                    showRewardedAd {
-                        startCloudNodeSession(isPremium = false, adminLink = adminLink, grantReward = true)
+                val adminLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
+                showRewardedAd {
+                    if (adminLink) {
+                        startCloudNodeSession(
+                            isPremium = false,
+                            adminLink = true,
+                            grantReward = true
+                        )
+                    } else {
+                        fetchAndConnectTrialAfterReward()
                     }
                 }
             }
         }
     }
 
-    private fun fetchAndConnectTrial() {
-        startCloudNodeSession(isPremium = false, adminLink = false)
+    // This method is called only from the successful rewarded-ad continuation.
+    private fun fetchAndConnectTrialAfterReward() {
+        startCloudNodeSession(
+            isPremium = false,
+            adminLink = false,
+            grantReward = true
+        )
     }
 
     private fun fetchAndConnectPremium() {
-        startCloudNodeSession(isPremium = true, adminLink = false)
+        startCloudNodeSession(
+            isPremium = true,
+            adminLink = false,
+            grantReward = false
+        )
     }
 
     // Premium is purchased in Telegram. The ad grants temporary Android ad
@@ -538,9 +525,14 @@ class MainActivity : ThemedActivity(),
     private fun startCloudNodeSession(
         isPremium: Boolean,
         adminLink: Boolean = false,
-        grantReward: Boolean = true,
+        grantReward: Boolean,
         openTelegramAfterConnect: Boolean = false
     ) {
+        if (!isPremium && !grantReward) {
+            android.util.Log.e("CloudNodeConnect", "Blocked free session without a confirmed rewarded-ad grant")
+            snackbar("Для бесплатного подключения необходимо полностью посмотреть рекламу.").show()
+            return
+        }
         if (cloudNodeSessionStarting) {
             snackbar("Запрос на подключение уже выполняется. Подождите.").show()
             return
@@ -1100,8 +1092,8 @@ class MainActivity : ThemedActivity(),
                     premiumSessionPrefs.getBoolean("external_profile_active", false) ->
                         showRewardedAd { startExternalProfileSession() }
                     premiumSessionPrefs.getBoolean("admin_link_active", false) ->
-                        showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
-                    else -> showRewardedAd { fetchAndConnectTrial() }
+                        showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true, grantReward = true) }
+                    else -> showRewardedAd { fetchAndConnectTrialAfterReward() }
                 }
                 return true
             }
@@ -1459,7 +1451,7 @@ class MainActivity : ThemedActivity(),
                 if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
                     showRewardedAd { startCloudNodeSession(isPremium = false, adminLink = true) }
                 } else {
-                    showRewardedAd { fetchAndConnectTrial() }
+                    showRewardedAd { fetchAndConnectTrialAfterReward() }
                 }
             }
             .setNegativeButton("Позже", null)
