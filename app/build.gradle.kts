@@ -45,6 +45,14 @@ android {
             .orElse("https://api.cloudnodes.ru:8443")
             .get()
         buildConfigField("String", "CLOUDNODE_API_BASE_URL", "\"$cloudNodeApiBaseUrl\"")
+        val cloudNodeBannerAdUnitId = providers.gradleProperty("CLOUDNODE_BANNER_AD_UNIT_ID")
+            .orElse("demo-banner-yandex")
+            .get()
+        val cloudNodeRewardedAdUnitId = providers.gradleProperty("CLOUDNODE_REWARDED_AD_UNIT_ID")
+            .orElse("demo-rewarded-yandex")
+            .get()
+        buildConfigField("String", "CLOUDNODE_BANNER_AD_UNIT_ID", "\"$cloudNodeBannerAdUnitId\"")
+        buildConfigField("String", "CLOUDNODE_REWARDED_AD_UNIT_ID", "\"$cloudNodeRewardedAdUnitId\"")
     }
     
     packaging {
