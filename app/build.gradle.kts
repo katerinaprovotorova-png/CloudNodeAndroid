@@ -39,6 +39,12 @@ android {
     
     defaultConfig {
         applicationId = "com.cloudnode.app"
+        // Override only for isolated test builds, e.g.
+        // ./gradlew assembleStandardRelease -PCLOUDNODE_API_BASE_URL=https://test-api.example
+        val cloudNodeApiBaseUrl = providers.gradleProperty("CLOUDNODE_API_BASE_URL")
+            .orElse("https://api.cloudnodes.ru:8443")
+            .get()
+        buildConfigField("String", "CLOUDNODE_API_BASE_URL", "\"$cloudNodeApiBaseUrl\"")
     }
     
     packaging {
