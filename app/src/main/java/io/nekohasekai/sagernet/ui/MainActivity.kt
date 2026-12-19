@@ -1213,15 +1213,13 @@ class MainActivity : ThemedActivity(),
                     snackbar("Ссылка CloudNode подтверждена. Для подключения посмотрите рекламу: 1 час и 5 ГБ.").show()
                 }
             } catch (e: Exception) {
-                // A definitive "not found" from the CloudNode API means this
-                // link is not present in our Marzban. Only then store it as an
-                // external profile. Network/auth/server errors must not bypass
-                // ownership verification.
-                val isNotOurUser = e.message?.contains("HTTP 404") == true
-                if (isNotOurUser) {
-                    importExternalProfileFromClipboard(link)
-                } else {
-                    runOnUiThread {
+                // A definitive 404 means the CloudNode profile was not found.
+                // Never fall back to importing a CloudNode link as an external profile.
+                val isNotFound = e.message?.contains("HTTP 404") == true
+                runOnUiThread {
+                    if (isNotFound) {
+                        snackbar("Эта ссылка больше недействительна или профиль удалён. Обратитесь к администратору, чтобы получить новую действующую ссылку.").show()
+                    } else {
                         snackbar("Не удалось проверить ссылку на нашем сервере: ${e.readableMessage}").show()
                     }
                 }
