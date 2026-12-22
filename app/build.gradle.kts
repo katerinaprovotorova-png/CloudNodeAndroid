@@ -117,4 +117,6 @@ dependencies {
     
     // Актуальная версия Yandex Mobile Ads SDK
     implementation("com.yandex.android:mobileads:8.8.1")
+    // VK Реклама mediation adapter required by the VK network configured in Yandex ad units.
+    implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
 }
