@@ -11,7 +11,12 @@ plugins {
 repositories {
     google()
     mavenCentral()
-    maven(url = "https://ads.maven.yandex.net/")
+    maven(url = "https://ads.maven.yandex.net/") {
+        content {
+            includeGroup("com.yandex.android")
+            includeGroupAndSubgroups("com.yandex.ads")
+        }
+    }
 }
 
 setupApp()
