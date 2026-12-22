@@ -145,71 +145,38 @@ class MainActivity : ThemedActivity(),
 
         // Yandex Mobile Ads SDK initializes automatically by default.
         // Load ad formats after the Activity view is ready.
-            val adWidthPx = resources.displayMetrics.widthPixels
-            val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
-            binding.bannerAdView.setAdSize(BannerAdSize.sticky(this, adWidthDp))
+        val adWidthPx = resources.displayMetrics.widthPixels
+        val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
+        binding.bannerAdView.setAdSize(BannerAdSize.sticky(this, adWidthDp))
 
-            binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
-                override fun onAdLoaded() {
-                    binding.bannerAdView.visibility = View.VISIBLE
-                    binding.bannerAdView.post {
-                        binding.bannerAdView.requestLayout()
-                        binding.bannerAdView.bringToFront()
-                        val bannerHeight = binding.bannerAdView.height
-                        val extraMargin = (8 * resources.displayMetrics.density).toInt()
-                        cloudNodeHomeView?.setPadding(
-                            cloudNodeHomeView?.paddingLeft ?: 0,
-                            cloudNodeHomeView?.paddingTop ?: 0,
-                            cloudNodeHomeView?.paddingRight ?: 0,
-                            bannerHeight + extraMargin
-                        )
-                        val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
-                        lp.bottomMargin = bannerHeight + extraMargin
-                        binding.stats.layoutParams = lp
-                    }
+        binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
+            override fun onAdLoaded() {
+                binding.bannerAdView.visibility = View.VISIBLE
+                binding.bannerAdView.post {
+                    binding.bannerAdView.requestLayout()
+                    binding.bannerAdView.bringToFront()
+                    val bannerHeight = binding.bannerAdView.height
+                    val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                    cloudNodeHomeView?.setPadding(
+                        cloudNodeHomeView?.paddingLeft ?: 0,
+                        cloudNodeHomeView?.paddingTop ?: 0,
+                        cloudNodeHomeView?.paddingRight ?: 0,
+                        bannerHeight + extraMargin
+                    )
+                    val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
+                    lp.bottomMargin = bannerHeight + extraMargin
+                    binding.stats.layoutParams = lp
                 }
-                override fun onAdFailedToLoad(error: AdRequestError) {
-                    android.util.Log.e("CloudNodeAds", "Banner load failed: ${error.code} — ${error.description}")
-                    binding.bannerAdView.visibility = View.GONE
-                }
-                override fun onAdClicked() {}
-                override fun onImpression(impressionData: ImpressionData?) {}
-            })
-            binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+            }
+            override fun onAdFailedToLoad(error: AdRequestError) {
+                android.util.Log.e("CloudNodeAds", "Banner load failed: ${error.code} — ${error.description}")
+                binding.bannerAdView.visibility = View.GONE
+            }
+            override fun onAdClicked() {}
+            override fun onImpression(impressionData: ImpressionData?) {}
+        })
+        binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
         loadRewardedAd()
-            val adWidthPx = resources.displayMetrics.widthPixels
-            val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
-            binding.bannerAdView.setAdSize(BannerAdSize.sticky(this, adWidthDp))
-
-            binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
-                override fun onAdLoaded() {
-                    binding.bannerAdView.visibility = View.VISIBLE
-                    binding.bannerAdView.post {
-                        binding.bannerAdView.requestLayout()
-                        binding.bannerAdView.bringToFront()
-                        val bannerHeight = binding.bannerAdView.height
-                        val extraMargin = (8 * resources.displayMetrics.density).toInt()
-                        cloudNodeHomeView?.setPadding(
-                            cloudNodeHomeView?.paddingLeft ?: 0,
-                            cloudNodeHomeView?.paddingTop ?: 0,
-                            cloudNodeHomeView?.paddingRight ?: 0,
-                            bannerHeight + extraMargin
-                        )
-                        val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
-                        lp.bottomMargin = bannerHeight + extraMargin
-                        binding.stats.layoutParams = lp
-                    }
-                }
-                override fun onAdFailedToLoad(error: AdRequestError) {
-                    android.util.Log.e("CloudNodeAds", "Banner load failed: ${error.code} — ${error.description}")
-                    binding.bannerAdView.visibility = View.GONE
-                }
-                override fun onAdClicked() {}
-                override fun onImpression(impressionData: ImpressionData?) {}
-            })
-            binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
-            loadRewardedAd()
-        }
 
         changeState(BaseService.State.Idle)
         connection.connect(this, this)
