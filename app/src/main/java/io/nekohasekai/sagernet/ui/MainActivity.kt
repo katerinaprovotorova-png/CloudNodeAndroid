@@ -145,10 +145,6 @@ class MainActivity : ThemedActivity(),
 
         // Yandex Mobile Ads SDK initializes automatically by default.
         // Load ad formats after the Activity view is ready.
-        val adWidthPx = resources.displayMetrics.widthPixels
-        val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
-        binding.bannerAdView.setAdSize(BannerAdSize.sticky(this, adWidthDp))
-
         binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
             override fun onAdLoaded() {
                 binding.bannerAdView.visibility = View.VISIBLE
@@ -175,7 +171,19 @@ class MainActivity : ThemedActivity(),
             override fun onAdClicked() {}
             override fun onImpression(impressionData: ImpressionData?) {}
         })
-        binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+        val bannerLayoutListener = object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                binding.coordinator.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                val adWidthDp = (
+                    binding.coordinator.width / resources.displayMetrics.density
+                ).toInt()
+                if (adWidthDp > 0) {
+                    binding.bannerAdView.setAdSize(BannerAdSize.sticky(this@MainActivity, adWidthDp))
+                    binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                }
+            }
+        }
+        binding.coordinator.viewTreeObserver.addOnGlobalLayoutListener(bannerLayoutListener)
         loadRewardedAd()
 
         changeState(BaseService.State.Idle)
@@ -1694,6 +1702,7 @@ class MainActivity : ThemedActivity(),
         connection.disconnect(this)
         rewardedAd?.setAdEventListener(null)
         rewardedAd = null
+        rewardedAdLoader?.cancelLoading()
         rewardedAdLoader = null
         binding.bannerAdView.destroy()
     }
