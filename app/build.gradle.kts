@@ -115,7 +115,6 @@ dependencies {
     ksp("com.github.MatrixDev.Roomigrant:RoomigrantCompiler:0.3.4")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
     
-    // Yandex Mobile Ads SDK + VK Ads mediation adapter
+    // Yandex Mobile Ads SDK
     implementation("com.yandex.android:mobileads:8.8.1")
-    implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
 }
