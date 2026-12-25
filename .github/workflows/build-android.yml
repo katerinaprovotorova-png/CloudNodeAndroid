@@ -2,7 +2,7 @@ name: Build CloudNode APK
 
 on:
   push:
-    branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216" ]
+    branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216", "cloudnode/yandex-ads-diagnostic" ]
   workflow_dispatch:
     inputs:
       cloudnode_api_base_url:
@@ -114,9 +114,13 @@ jobs:
           fi
           if [ -n "${CLOUDNODE_BANNER_AD_UNIT_ID:-}" ]; then
             GRADLE_ARGS+=("-PCLOUDNODE_BANNER_AD_UNIT_ID=${CLOUDNODE_BANNER_AD_UNIT_ID}")
+          else
+            GRADLE_ARGS+=("-PCLOUDNODE_BANNER_AD_UNIT_ID=demo-banner-yandex")
           fi
           if [ -n "${CLOUDNODE_REWARDED_AD_UNIT_ID:-}" ]; then
             GRADLE_ARGS+=("-PCLOUDNODE_REWARDED_AD_UNIT_ID=${CLOUDNODE_REWARDED_AD_UNIT_ID}")
+          else
+            GRADLE_ARGS+=("-PCLOUDNODE_REWARDED_AD_UNIT_ID=demo-rewarded-yandex")
           fi
           for attempt in 1 2 3 4; do
             if ./gradlew app:assembleOssRelease --no-daemon --max-workers=2 "${GRADLE_ARGS[@]}"; then
