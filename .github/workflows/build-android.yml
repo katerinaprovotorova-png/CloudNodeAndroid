@@ -21,7 +21,7 @@ on:
         description: "Version code for the isolated diagnostics APK (must be at least the installed app version)"
         required: false
         type: string
-        default: "358"
+        default: "368"
 
 jobs:
   libcore:
@@ -126,7 +126,7 @@ jobs:
           fi
           if [ "$GITHUB_REF_NAME" = "cloudnode/yandex-sdk-diagnostics" ]; then
             BUILD_TASK="app:assembleDiagnosticRelease"
-            DIAGNOSTIC_CODE="${CLOUDNODE_DIAGNOSTIC_VERSION_CODE:-358}"
+            DIAGNOSTIC_CODE="${CLOUDNODE_DIAGNOSTIC_VERSION_CODE:-368}"
             GRADLE_ARGS+=("-PCLOUDNODE_DIAGNOSTIC_VERSION_CODE=${DIAGNOSTIC_CODE}")
             echo "Building isolated Yandex diagnostics variant (versionCode=${DIAGNOSTIC_CODE})"
           else
