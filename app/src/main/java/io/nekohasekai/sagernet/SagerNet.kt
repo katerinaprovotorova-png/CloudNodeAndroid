@@ -32,6 +32,7 @@ import moe.matsuri.nb4a.NativeInterface
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import moe.matsuri.nb4a.utils.JavaUtil
 import moe.matsuri.nb4a.utils.cleanWebview
+import com.yandex.mobile.ads.common.YandexAds
 import java.io.File
 import androidx.work.Configuration as WorkConfiguration
 
@@ -53,6 +54,12 @@ class SagerNet : Application(),
 
     override fun onCreate() {
         super.onCreate()
+
+        // Follow Yandex's recommended Application-level initialization.
+        YandexAds.initialize(this) {
+            android.util.Log.i("CloudNodeAds", "Yandex Mobile Ads SDK initialized")
+        }
+        YandexAds.enableLogging(true)
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
