@@ -35,6 +35,7 @@ import com.yandex.mobile.ads.common.AdError
 import com.yandex.mobile.ads.common.AdRequest
 import com.yandex.mobile.ads.common.AdRequestError
 import com.yandex.mobile.ads.common.ImpressionData
+import com.yandex.mobile.ads.common.YandexAds
 import com.yandex.mobile.ads.rewarded.Reward
 import com.yandex.mobile.ads.rewarded.RewardedAd
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener
@@ -112,6 +113,10 @@ class MainActivity : ThemedActivity(),
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (BuildConfig.FLAVOR == "diagnostic") {
+            YandexAds.enableLogging(true)
+            android.util.Log.i("YandexAds", "CloudNode diagnostic logging enabled before ad requests")
+        }
         super.onCreate(savedInstanceState)
 
         binding = LayoutMainBinding.inflate(layoutInflater)
