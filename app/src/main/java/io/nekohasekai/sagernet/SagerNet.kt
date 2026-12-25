@@ -55,11 +55,13 @@ class SagerNet : Application(),
     override fun onCreate() {
         super.onCreate()
 
-        // Follow Yandex's recommended Application-level initialization.
-        YandexAds.initialize(this) {
-            android.util.Log.i("CloudNodeAds", "Yandex Mobile Ads SDK initialized")
+        if (isMainProcess) {
+            // Follow Yandex's recommended Application-level initialization.
+            YandexAds.initialize(this) {
+                android.util.Log.i("CloudNodeAds", "Yandex Mobile Ads SDK initialized")
+            }
+            YandexAds.enableLogging(true)
         }
-        YandexAds.enableLogging(true)
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
