@@ -22,6 +22,17 @@ repositories {
 setupApp()
 
 android {
+    // Separate Yandex diagnostics build. It is not included in OSS/FDroid/Play/Preview.
+    productFlavors {
+        create("diagnostic") {
+            dimension = "vendor"
+            versionNameSuffix = "-yandex-diagnostic"
+            providers.gradleProperty("CLOUDNODE_DIAGNOSTIC_VERSION_CODE").orNull
+                ?.toIntOrNull()
+                ?.let { versionCode = it }
+        }
+    }
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
     }
