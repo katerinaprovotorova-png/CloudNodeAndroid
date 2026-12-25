@@ -2,7 +2,7 @@ name: Build CloudNode APK
 
 on:
   push:
-    branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216" ]
+    branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216", "cloudnode/yandex-sdk-diagnostics" ]
   workflow_dispatch:
     inputs:
       cloudnode_api_base_url:
@@ -17,6 +17,11 @@ on:
         description: "Yandex rewarded ad unit ID (leave empty to use the demo unit)"
         required: false
         type: string
+      diagnostic_version_code:
+        description: "Version code for the isolated diagnostics APK (must be at least the installed app version)"
+        required: false
+        type: string
+        default: "358"
 
 jobs:
   libcore:
@@ -104,6 +109,7 @@ jobs:
           CLOUDNODE_API_BASE_URL: ${{ inputs.cloudnode_api_base_url }}
           CLOUDNODE_BANNER_AD_UNIT_ID: ${{ inputs.cloudnode_banner_ad_unit_id }}
           CLOUDNODE_REWARDED_AD_UNIT_ID: ${{ inputs.cloudnode_rewarded_ad_unit_id }}
+          CLOUDNODE_DIAGNOSTIC_VERSION_CODE: ${{ inputs.diagnostic_version_code }}
         run: |
           chmod +x run
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
@@ -118,8 +124,17 @@ jobs:
           if [ -n "${CLOUDNODE_REWARDED_AD_UNIT_ID:-}" ]; then
             GRADLE_ARGS+=("-PCLOUDNODE_REWARDED_AD_UNIT_ID=${CLOUDNODE_REWARDED_AD_UNIT_ID}")
           fi
+          if [ "$GITHUB_REF_NAME" = "cloudnode/yandex-sdk-diagnostics" ]; then
+            BUILD_TASK="app:assembleDiagnosticRelease"
+            DIAGNOSTIC_CODE="${CLOUDNODE_DIAGNOSTIC_VERSION_CODE:-358}"
+            GRADLE_ARGS+=("-PCLOUDNODE_DIAGNOSTIC_VERSION_CODE=${DIAGNOSTIC_CODE}")
+            echo "Building isolated Yandex diagnostics variant (versionCode=${DIAGNOSTIC_CODE})"
+          else
+            BUILD_TASK="app:assembleOssRelease"
+            echo "Building standard OSS release"
+          fi
           for attempt in 1 2 3 4; do
-            if ./gradlew app:assembleOssRelease --no-daemon --max-workers=2 "${GRADLE_ARGS[@]}"; then
+            if ./gradlew "$BUILD_TASK" --no-daemon --max-workers=2 "${GRADLE_ARGS[@]}"; then
               exit 0
             fi
             if [ "$attempt" -eq 4 ]; then
@@ -150,12 +165,19 @@ jobs:
           test -s cloudnode-release.jks || { echo "ERROR: decoded keystore is empty"; exit 1; }
           echo "Keystore file decoded successfully ($(wc -c < cloudnode-release.jks) bytes)."
 
-          APK="app/build/outputs/apk/oss/release/app-oss-release.apk"
-          if [ ! -s "$APK" ]; then
-            APK=$(find app/build/outputs/apk/oss/release -type f -name '*.apk' -print -quit)
+          if [ "$GITHUB_REF_NAME" = "cloudnode/yandex-sdk-diagnostics" ]; then
+            APK_DIR="app/build/outputs/apk/diagnostic/release"
+            OUTPUT_APK="CloudNode-Yandex-Diagnostics.apk"
+          else
+            APK_DIR="app/build/outputs/apk/oss/release"
+            OUTPUT_APK="CloudNode-Release.apk"
+          fi
+          APK=$(find "$APK_DIR" -type f -name '*arm64-v8a*.apk' -print -quit)
+          if [ -z "${APK:-}" ]; then
+            APK=$(find "$APK_DIR" -type f -name '*.apk' -print -quit)
           fi
           if [ -z "${APK:-}" ] || [ ! -s "$APK" ]; then
-            echo "ERROR: APK not found in app/build/outputs/apk/oss/release"
+            echo "ERROR: APK not found in $APK_DIR"
             find app/build/outputs/apk -maxdepth 5 -type f -name '*.apk' -print || true
             exit 1
           fi
@@ -171,10 +193,10 @@ jobs:
           echo "Verifying APK signature..."
           apksigner verify --verbose --print-certs "$APK"
 
-          mv "$APK" CloudNode-Release.apk
-          test -s CloudNode-Release.apk
+          mv "$APK" "$OUTPUT_APK"
+          test -s "$OUTPUT_APK"
       - name: Upload CloudNode APK
         uses: actions/upload-artifact@v4
         with:
-          name: CloudNode-Release-APK
-          path: CloudNode-Release.apk
+          name: ${{ github.ref_name == 'cloudnode/yandex-sdk-diagnostics' && 'CloudNode-Yandex-Diagnostics-APK' || 'CloudNode-Release-APK' }}
+          path: ${{ github.ref_name == 'cloudnode/yandex-sdk-diagnostics' && 'CloudNode-Yandex-Diagnostics.apk' || 'CloudNode-Release.apk' }}
