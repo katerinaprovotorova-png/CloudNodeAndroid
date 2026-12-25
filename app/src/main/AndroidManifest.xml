@@ -149,15 +149,6 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.CloudNodeAdsDiagnosticsActivity"
-            android:exported="true"
-            android:label="Диагностика рекламы">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
 
         <activity
             android:name="io.nekohasekai.sagernet.ui.VpnRequestActivity"
