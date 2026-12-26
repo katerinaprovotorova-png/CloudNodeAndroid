@@ -217,12 +217,12 @@ class MainActivity : ThemedActivity(),
                 val adWidthDp = (availableWidthPx / displayMetrics.density).roundToInt()
 
                 if (adWidthDp > 0) {
-                    bannerView.setAdSize(BannerAdSize.sticky(this@MainActivity, adWidthDp))
+                    binding.bannerAdView.setAdSize(BannerAdSize.sticky(this@MainActivity, adWidthDp))
                     android.util.Log.i(
                         "CloudNodeAds",
                         "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp"
                     )
-                    bannerView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                    binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
                 } else {
                     android.util.Log.e("CloudNodeAds", "Banner request skipped: measured width is zero")
                 }
