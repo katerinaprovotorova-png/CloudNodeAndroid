@@ -26,6 +26,8 @@ android {
     productFlavors {
         create("diagnostic") {
             dimension = "vendor"
+            // VK Ads mediation is included only in this isolated diagnostic APK.
+            minSdk = 23
             versionNameSuffix = "-yandex-diagnostic"
             providers.gradleProperty("CLOUDNODE_DIAGNOSTIC_VERSION_CODE").orNull
                 ?.toIntOrNull()
@@ -128,4 +130,5 @@ dependencies {
     
     // Yandex Mobile Ads SDK
     implementation("com.yandex.android:mobileads:8.8.1")
+    diagnosticImplementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
 }
