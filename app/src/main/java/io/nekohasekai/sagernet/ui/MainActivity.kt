@@ -96,8 +96,12 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
     private var rewardedAdLoading = false
-    private var cloudNodeSessionStarting = false
+    private var rewardedAdShowing = false
     private var rewardedAdLoadError: String? = null
+    private var bannerAdSizeReady = false
+    private var bannerAdLoading = false
+    private var bannerAdLoaded = false
+    private var cloudNodeSessionStarting = false
 
     // Access origin is explicit in every API request. The server remains the
     // authority and must validate the origin against the authenticated grant.
@@ -144,9 +148,11 @@ class MainActivity : ThemedActivity(),
         handleCloudNodeShortcut(intent)
 
         // Yandex Mobile Ads SDK initializes automatically by default.
-        // Load ad formats after the Activity view is ready.
+        // Do not call YandexAds.initialize() a second time.
         binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
             override fun onAdLoaded() {
+                bannerAdLoading = false
+                bannerAdLoaded = true
                 binding.bannerAdView.visibility = View.VISIBLE
                 binding.bannerAdView.post {
                     binding.bannerAdView.requestLayout()
@@ -165,6 +171,7 @@ class MainActivity : ThemedActivity(),
                 }
             }
             override fun onAdFailedToLoad(error: AdRequestError) {
+                bannerAdLoading = false
                 android.util.Log.e("CloudNodeAds", "Banner load failed: ${error.code} — ${error.description}")
                 binding.bannerAdView.visibility = View.GONE
             }
@@ -175,11 +182,14 @@ class MainActivity : ThemedActivity(),
             override fun onGlobalLayout() {
                 binding.coordinator.viewTreeObserver.removeOnGlobalLayoutListener(this)
                 val adWidthDp = (
-                    binding.coordinator.width / resources.displayMetrics.density
+                    (binding.coordinator.width - binding.coordinator.paddingLeft - binding.coordinator.paddingRight) /
+                        resources.displayMetrics.density
                 ).toInt()
                 if (adWidthDp > 0) {
+                    // BannerAdView accepts its size once; keep the measured container width.
                     binding.bannerAdView.setAdSize(BannerAdSize.sticky(this@MainActivity, adWidthDp))
-                    binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                    bannerAdSizeReady = true
+                    loadBannerAd()
                 }
             }
         }
@@ -238,12 +248,19 @@ class MainActivity : ThemedActivity(),
 
         // ================= РЕКЛАМА =================
 
+    private fun loadBannerAd() {
+        if (!bannerAdSizeReady || bannerAdLoaded || bannerAdLoading || isFinishing || isDestroyed) return
+        bannerAdLoading = true
+        binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+    }
+
     private fun loadRewardedAd() {
-        if (rewardedAd != null || rewardedAdLoading) return
+        if (rewardedAd != null || rewardedAdLoading || rewardedAdShowing || isFinishing || isDestroyed) return
         if (rewardedAdLoader == null) {
-            rewardedAdLoader = RewardedAdLoader(this)
+            rewardedAdLoader = RewardedAdLoader(applicationContext)
         }
         rewardedAdLoading = true
+        rewardedAdLoadError = null
         val request = AdRequest.Builder(REWARDED_AD_UNIT_ID).build()
         rewardedAdLoader?.loadAd(request, object : RewardedAdLoadListener {
             override fun onAdLoaded(ad: RewardedAd) {
@@ -261,6 +278,7 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun showRewardedAd(afterAd: () -> Unit) {
+        if (rewardedAdShowing) return
         val ad = rewardedAd
         if (ad == null) {
             val reason = rewardedAdLoadError?.let { "Реклама сейчас недоступна ($it)." }
@@ -270,9 +288,20 @@ class MainActivity : ThemedActivity(),
             return
         }
 
+        rewardedAd = null
+        rewardedAdShowing = true
         var rewardGranted = false
         var adDismissed = false
         var continuedAfterAd = false
+        var adFinished = false
+
+        fun finishAd() {
+            if (adFinished) return
+            adFinished = true
+            rewardedAdShowing = false
+            ad.setAdEventListener(null)
+            loadRewardedAd()
+        }
 
         // Yandex may report the reward before the ad screen has fully closed.
         // Continue only after BOTH the reward callback and dismissal are received.
@@ -300,24 +329,20 @@ class MainActivity : ThemedActivity(),
             }
 
             override fun onAdFailedToShow(adError: AdError) {
-                ad.setAdEventListener(null)
-                rewardedAd = null
+                finishAd()
                 rewardedAdLoadError = "не удалось открыть объявление: ${adError.description}"
                 android.util.Log.e("CloudNodeAds", "Rewarded show failed: $rewardedAdLoadError")
                 snackbar("Реклама не запустилась: ${adError.description}").show()
-                loadRewardedAd()
             }
 
             override fun onAdDismissed() {
                 adDismissed = true
-                ad.setAdEventListener(null)
-                rewardedAd = null
+                finishAd()
                 if (!rewardGranted) {
                     snackbar("Чтобы получить доступ, необходимо досмотреть рекламу.").show()
                 } else {
                     continueIfAdFullyCompleted()
                 }
-                loadRewardedAd()
             }
         })
         ad.show(this)
@@ -1681,6 +1706,8 @@ class MainActivity : ThemedActivity(),
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        if (!bannerAdLoaded && !bannerAdLoading) loadBannerAd()
+        if (rewardedAd == null && !rewardedAdLoading && !rewardedAdShowing) loadRewardedAd()
         startCloudNodeStatsPolling()
         startLocalAccessCountdown()
         window.decorView.post { showFreeAccessExpiredDialogIfNeeded() }
@@ -1702,6 +1729,7 @@ class MainActivity : ThemedActivity(),
         connection.disconnect(this)
         rewardedAd?.setAdEventListener(null)
         rewardedAd = null
+        rewardedAdLoader?.cancelLoading()
         rewardedAdLoader = null
         binding.bannerAdView.destroy()
     }
