@@ -24,6 +24,7 @@ import androidx.annotation.IdRes
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -35,6 +36,7 @@ import com.yandex.mobile.ads.common.AdError
 import com.yandex.mobile.ads.common.AdRequest
 import com.yandex.mobile.ads.common.AdRequestError
 import com.yandex.mobile.ads.common.ImpressionData
+import com.yandex.mobile.ads.common.YandexAds
 import com.yandex.mobile.ads.rewarded.Reward
 import com.yandex.mobile.ads.rewarded.RewardedAd
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener
@@ -90,6 +92,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 class MainActivity : ThemedActivity(),
     SagerConnection.Callback,
@@ -174,8 +177,7 @@ class MainActivity : ThemedActivity(),
         checkForRuStoreUpdates()
         handleCloudNodeShortcut(intent)
 
-        // Yandex Mobile Ads SDK initializes automatically by default.
-        // Load ad formats after the Activity view is ready.
+        // SDK 8: wait for Yandex Ads initialization before sizing/loading a mediated banner.
         binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
             override fun onAdLoaded() {
                 binding.bannerAdView.visibility = View.VISIBLE
@@ -195,26 +197,37 @@ class MainActivity : ThemedActivity(),
                     binding.stats.layoutParams = lp
                 }
             }
+
             override fun onAdFailedToLoad(error: AdRequestError) {
                 android.util.Log.e("CloudNodeAds", "Banner load failed: ${error.code} — ${error.description}")
                 binding.bannerAdView.visibility = View.GONE
             }
+
             override fun onAdClicked() {}
             override fun onImpression(impressionData: ImpressionData?) {}
         })
-        val bannerLayoutListener = object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            override fun onGlobalLayout() {
-                binding.coordinator.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                val adWidthDp = (
-                    binding.coordinator.width / resources.displayMetrics.density
-                ).toInt()
+
+        YandexAds.initialize(this) {
+            // The banner view must be measured before calculating its adaptive size.
+            binding.bannerAdView.doOnLayout { bannerView ->
+                val displayMetrics = resources.displayMetrics
+                val availableWidthPx = (
+                    bannerView.width - bannerView.paddingLeft - bannerView.paddingRight
+                ).takeIf { it > 0 } ?: displayMetrics.widthPixels
+                val adWidthDp = (availableWidthPx / displayMetrics.density).roundToInt()
+
                 if (adWidthDp > 0) {
-                    binding.bannerAdView.setAdSize(BannerAdSize.sticky(this@MainActivity, adWidthDp))
-                    binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                    bannerView.setAdSize(BannerAdSize.sticky(this@MainActivity, adWidthDp))
+                    android.util.Log.i(
+                        "CloudNodeAds",
+                        "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp"
+                    )
+                    bannerView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                } else {
+                    android.util.Log.e("CloudNodeAds", "Banner request skipped: measured width is zero")
                 }
             }
         }
-        binding.coordinator.viewTreeObserver.addOnGlobalLayoutListener(bannerLayoutListener)
         loadRewardedAd()
 
         changeState(BaseService.State.Idle)
