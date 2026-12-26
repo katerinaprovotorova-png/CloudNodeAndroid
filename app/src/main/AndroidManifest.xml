@@ -71,6 +71,11 @@
            android:name="com.yandex.mobile.ads.APPLICATION_ID"
            android:value="20422645" />
 
+       <!-- Keep Yandex Mobile Ads automatic SDK initialization explicitly enabled. -->
+       <meta-data
+           android:name="com.yandex.mobile.ads.AUTOMATIC_SDK_INITIALIZATION"
+           android:value="true" />
+
        <meta-data
            android:name="android.app.shortcuts"
            android:resource="@xml/shortcuts" />
