@@ -181,10 +181,19 @@ class MainActivity : ThemedActivity(),
         binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
             override fun onAdLoaded() {
                 binding.bannerAdView.visibility = View.VISIBLE
+                android.util.Log.i(
+                    "CloudNodeAds",
+                    "Banner loaded: unit=$BANNER_AD_UNIT_ID, visibility=${binding.bannerAdView.visibility}"
+                )
                 binding.bannerAdView.post {
                     binding.bannerAdView.requestLayout()
                     binding.bannerAdView.bringToFront()
+                    val bannerWidth = binding.bannerAdView.width
                     val bannerHeight = binding.bannerAdView.height
+                    android.util.Log.i(
+                        "CloudNodeAds",
+                        "Banner view after load: widthPx=$bannerWidth, heightPx=$bannerHeight, shown=${binding.bannerAdView.isShown}"
+                    )
                     val extraMargin = (8 * resources.displayMetrics.density).toInt()
                     cloudNodeHomeView?.setPadding(
                         cloudNodeHomeView?.paddingLeft ?: 0,
@@ -203,8 +212,13 @@ class MainActivity : ThemedActivity(),
                 binding.bannerAdView.visibility = View.GONE
             }
 
-            override fun onAdClicked() {}
-            override fun onImpression(impressionData: ImpressionData?) {}
+            override fun onAdClicked() {
+                android.util.Log.i("CloudNodeAds", "Banner clicked")
+            }
+
+            override fun onImpression(impressionData: ImpressionData?) {
+                android.util.Log.i("CloudNodeAds", "Banner impression recorded")
+            }
         })
 
         YandexAds.initialize(this) {
