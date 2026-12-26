@@ -165,7 +165,7 @@ jobs:
             --ks-key-alias "$CLOUDNODE_KEY_ALIAS" \
             --ks-pass env:CLOUDNODE_KEYSTORE_PASSWORD \
             --key-pass env:CLOUDNODE_KEY_PASSWORD \
-            --min-sdk-version 21 \
+            --min-sdk-version 23 \
             "$APK"
 
           echo "Verifying APK signature..."

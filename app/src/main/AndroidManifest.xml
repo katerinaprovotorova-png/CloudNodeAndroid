@@ -331,11 +331,6 @@
                 android:resource="@xml/cache_paths" />
         </provider>
 
-        <provider
-            android:name="androidx.startup.InitializationProvider"
-            android:authorities="${applicationId}.androidx-startup"
-            tools:node="remove" />
-
         <receiver
             android:name="io.nekohasekai.sagernet.BootReceiver"
             android:enabled="false"

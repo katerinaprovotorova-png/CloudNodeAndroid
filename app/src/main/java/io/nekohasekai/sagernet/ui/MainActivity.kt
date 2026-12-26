@@ -40,6 +40,13 @@ import com.yandex.mobile.ads.rewarded.RewardedAd
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener
 import com.yandex.mobile.ads.rewarded.RewardedAdLoader
 import com.yandex.mobile.ads.rewarded.RewardedAdLoadListener
+import ru.rustore.sdk.appupdate.listener.InstallStateUpdateListener
+import ru.rustore.sdk.appupdate.manager.RuStoreAppUpdateManager
+import ru.rustore.sdk.appupdate.manager.factory.RuStoreAppUpdateManagerFactory
+import ru.rustore.sdk.appupdate.model.AppUpdateOptions
+import ru.rustore.sdk.appupdate.model.AppUpdateType
+import ru.rustore.sdk.appupdate.model.InstallStatus
+import ru.rustore.sdk.appupdate.model.UpdateAvailability
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.Key
@@ -111,6 +118,29 @@ class MainActivity : ThemedActivity(),
     private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
 
+    private var ruStoreAppUpdateManager: RuStoreAppUpdateManager? = null
+    private var ruStoreUpdateListenerRegistered = false
+
+    private val ruStoreInstallStateListener = InstallStateUpdateListener { state ->
+        when (state.installStatus) {
+            InstallStatus.DOWNLOADED -> {
+                ruStoreAppUpdateManager
+                    ?.completeUpdate(
+                        AppUpdateOptions.Builder()
+                            .appUpdateType(AppUpdateType.FLEXIBLE)
+                            .build()
+                    )
+                    ?.addOnFailureListener { error ->
+                        android.util.Log.e("CloudNodeUpdates", "RuStore update installation failed", error)
+                    }
+            }
+            InstallStatus.FAILED -> {
+                android.util.Log.e("CloudNodeUpdates", "RuStore update download failed")
+            }
+            else -> Unit
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -141,6 +171,7 @@ class MainActivity : ThemedActivity(),
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
 
         setContentView(binding.root)
+        checkForRuStoreUpdates()
         handleCloudNodeShortcut(intent)
 
         // Yandex Mobile Ads SDK initializes automatically by default.
@@ -209,6 +240,43 @@ class MainActivity : ThemedActivity(),
                 .setMessage(R.string.preview_version_hint)
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
+        }
+    }
+
+    private fun checkForRuStoreUpdates() {
+        // RuStore In-App Updates is available on Android 8.0+.
+        // The signed production package must match the app configured in RuStore Console.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || BuildConfig.DEBUG) return
+
+        try {
+            val updateManager = RuStoreAppUpdateManagerFactory.create(applicationContext)
+            ruStoreAppUpdateManager = updateManager
+            updateManager.getAppUpdateInfo()
+                .addOnSuccessListener { appUpdateInfo ->
+                    if (isFinishing || isDestroyed) return@addOnSuccessListener
+                    if (appUpdateInfo.updateAvailability == UpdateAvailability.UPDATE_AVAILABLE) {
+                        updateManager.registerListener(ruStoreInstallStateListener)
+                        ruStoreUpdateListenerRegistered = true
+                        updateManager.startUpdateFlow(
+                            appUpdateInfo,
+                            AppUpdateOptions.Builder()
+                                .appUpdateType(AppUpdateType.FLEXIBLE)
+                                .build()
+                        ).addOnFailureListener { error ->
+                            android.util.Log.e(
+                                "CloudNodeUpdates",
+                                "RuStore update flow could not be started",
+                                error
+                            )
+                        }
+                    }
+                }
+                .addOnFailureListener { error ->
+                    // Update SDK unavailability must never block normal app startup.
+                    android.util.Log.w("CloudNodeUpdates", "RuStore update check unavailable", error)
+                }
+        } catch (error: Exception) {
+            android.util.Log.w("CloudNodeUpdates", "RuStore update SDK initialization failed", error)
         }
     }
 
@@ -1705,6 +1773,11 @@ class MainActivity : ThemedActivity(),
         rewardedAdLoader?.cancelLoading()
         rewardedAdLoader = null
         binding.bannerAdView.destroy()
+        if (ruStoreUpdateListenerRegistered) {
+            ruStoreAppUpdateManager?.unregisterListener(ruStoreInstallStateListener)
+            ruStoreUpdateListenerRegistered = false
+        }
+        ruStoreAppUpdateManager = null
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

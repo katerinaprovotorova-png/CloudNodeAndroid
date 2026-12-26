@@ -51,30 +51,53 @@ class VpnRequestActivity : AppCompatActivity() {
 
     class StartService : ActivityResultContract<Void?, Boolean>() {
         private var cachedIntent: Intent? = null
+        private var appContext: Context? = null
 
         override fun getSynchronousResult(
             context: Context,
             input: Void?,
         ): SynchronousResult<Boolean>? {
-            if (DataStore.serviceMode == Key.MODE_VPN) VpnService.prepare(context)?.let { intent ->
-                cachedIntent = intent
-                return null
+            appContext = context.applicationContext
+            if (DataStore.serviceMode == Key.MODE_VPN) {
+                VpnService.prepare(context)?.let { intent ->
+                    cachedIntent = intent
+                    return null
+                }
+                Logs.i("VPN permission already granted; starting VPN service")
             }
             SagerNet.startService()
             return SynchronousResult(false)
         }
 
         override fun createIntent(context: Context, input: Void?) =
-            cachedIntent!!.also { cachedIntent = null }
+            cachedIntent?.also { cachedIntent = null }
+                ?: throw IllegalStateException("VPN permission request intent is missing")
 
-        override fun parseResult(resultCode: Int, intent: Intent?) =
-            if (resultCode == Activity.RESULT_OK) {
+        override fun parseResult(resultCode: Int, intent: Intent?): Boolean {
+            val context = appContext
+            if (context == null) {
+                Logs.e("Cannot verify VPN permission after consent: application context is missing")
+                return true
+            }
+            if (DataStore.serviceMode != Key.MODE_VPN) {
+                SagerNet.startService()
+                return false
+            }
+            val permissionStillRequired = try {
+                VpnService.prepare(context) != null
+            } catch (error: Exception) {
+                Logs.e("Failed to re-check VPN permission after consent", error)
+                true
+            }
+            return if (!permissionStillRequired) {
+                Logs.i("VPN permission verified after consent (resultCode=$resultCode); starting VPN service")
                 SagerNet.startService()
                 false
             } else {
-                Logs.e("Failed to start VpnService: $intent")
+                Logs.e("VPN permission was not granted (resultCode=$resultCode, intent=$intent)")
                 true
             }
+        }
     }
 
 
