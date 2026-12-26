@@ -7,18 +7,6 @@ plugins {
     id("kotlin-parcelize")
 }
 
-// Явно указываем репозитории, чтобы библиотека гарантированно скачалась
-repositories {
-    google()
-    mavenCentral()
-    maven(url = "https://ads.maven.yandex.net/") {
-        content {
-            includeGroup("com.yandex.android")
-            includeGroupAndSubgroups("com.yandex.ads")
-        }
-    }
-}
-
 setupApp()
 
 android {
