@@ -71,11 +71,6 @@
            android:name="com.yandex.mobile.ads.APPLICATION_ID"
            android:value="20422645" />
 
-       <!-- Diagnostic build: initialize only after SDK logging is enabled in Application.onCreate(). -->
-       <meta-data
-           android:name="com.yandex.mobile.ads.AUTOMATIC_SDK_INITIALIZATION"
-           android:value="false" />
-
 
        <meta-data
            android:name="android.app.shortcuts"
