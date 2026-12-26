@@ -150,13 +150,13 @@ jobs:
           test -s cloudnode-release.jks || { echo "ERROR: decoded keystore is empty"; exit 1; }
           echo "Keystore file decoded successfully ($(wc -c < cloudnode-release.jks) bytes)."
 
-          APK="app/build/outputs/apk/oss/release/app-oss-release.apk"
-          if [ ! -s "$APK" ]; then
-            APK=$(find app/build/outputs/apk/oss/release -type f -name '*.apk' -print -quit)
-          fi
+          echo "Available release APKs:"
+          find app/build/outputs/apk/oss/release -type f -name '*.apk' -print
+
+          # Always distribute the universal APK; never upload an ABI-only split.
+          APK=$(find app/build/outputs/apk/oss/release -type f -name '*universal*.apk' -print -quit)
           if [ -z "${APK:-}" ] || [ ! -s "$APK" ]; then
-            echo "ERROR: APK not found in app/build/outputs/apk/oss/release"
-            find app/build/outputs/apk -maxdepth 5 -type f -name '*.apk' -print || true
+            echo "ERROR: Universal APK not found. Refusing to upload an ABI-specific split."
             exit 1
           fi
 
