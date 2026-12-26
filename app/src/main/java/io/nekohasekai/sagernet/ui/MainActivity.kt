@@ -190,6 +190,10 @@ class MainActivity : ThemedActivity(),
         }
         binding.coordinator.viewTreeObserver.addOnGlobalLayoutListener(bannerLayoutListener)
         loadRewardedAd()
+        if (BuildConfig.FLAVOR == "diagnostic") {
+            // Official Yandex Debug Panel: visible only in the isolated diagnostic APK.
+            window.decorView.post { YandexAds.showDebugPanel(this@MainActivity) }
+        }
 
         changeState(BaseService.State.Idle)
         connection.connect(this, this)
