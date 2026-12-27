@@ -134,6 +134,7 @@ dependencies {
     implementation("ru.ok.tracer:tracer-crash-report-native")
 
     // RuStore in-app updates and ratings/reviews.
-    implementation("ru.rustore.sdk:appupdate:10.6.0")
-    implementation("ru.rustore.sdk:review:11.0.0")
+    implementation(platform("ru.rustore.sdk:bom:2026.12.01"))
+    implementation("ru.rustore.sdk:appupdate")
+    implementation("ru.rustore.sdk:review")
 }
