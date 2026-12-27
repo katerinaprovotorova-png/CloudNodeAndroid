@@ -150,7 +150,8 @@ class MainActivity : ThemedActivity(),
         // Initialize Yandex Ads first; calculate the sticky size only after
         // the actual banner container has been laid out.
         YandexAds.initialize(this) {
-            binding.bannerAdView.doOnLayout { banner ->
+            binding.bannerAdView.doOnLayout { _ ->
+                val banner = binding.bannerAdView
                 if (isFinishing || isDestroyed) {
                     banner.destroy()
                     return@doOnLayout
