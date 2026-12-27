@@ -83,8 +83,13 @@ jobs:
           test -s app/libs/libcore.aar || { echo "ERROR: libcore.aar missing or empty"; exit 1; }
           ls -lh app/libs/libcore.aar
       - name: Clean Build (retry transient repository errors)
+        env:
+          TRACER_PLUGIN_TOKEN: ${{ secrets.TRACER_PLUGIN_TOKEN }}
+          TRACER_APP_TOKEN: ${{ secrets.TRACER_APP_TOKEN }}
         run: |
           set -euo pipefail
+          : "${TRACER_PLUGIN_TOKEN:?Missing TRACER_PLUGIN_TOKEN Actions secret}"
+          : "${TRACER_APP_TOKEN:?Missing TRACER_APP_TOKEN Actions secret}"
           chmod +x gradlew
           for attempt in 1 2 3 4; do
             if ./gradlew clean --no-daemon --max-workers=2; then
@@ -101,6 +106,8 @@ jobs:
       - name: Build OSS Release APK
         env:
           BUILD_PLUGIN: none
+          TRACER_PLUGIN_TOKEN: ${{ secrets.TRACER_PLUGIN_TOKEN }}
+          TRACER_APP_TOKEN: ${{ secrets.TRACER_APP_TOKEN }}
           CLOUDNODE_API_BASE_URL: ${{ inputs.cloudnode_api_base_url }}
           CLOUDNODE_BANNER_AD_UNIT_ID: ${{ inputs.cloudnode_banner_ad_unit_id }}
           CLOUDNODE_REWARDED_AD_UNIT_ID: ${{ inputs.cloudnode_rewarded_ad_unit_id }}
@@ -150,12 +157,9 @@ jobs:
           test -s cloudnode-release.jks || { echo "ERROR: decoded keystore is empty"; exit 1; }
           echo "Keystore file decoded successfully ($(wc -c < cloudnode-release.jks) bytes)."
 
-          APK="app/build/outputs/apk/oss/release/app-oss-release.apk"
-          if [ ! -s "$APK" ]; then
-            APK=$(find app/build/outputs/apk/oss/release -type f -name '*.apk' -print -quit)
-          fi
+          APK=$(find app/build/outputs/apk/oss/release -type f -name '*universal*.apk' -print -quit)
           if [ -z "${APK:-}" ] || [ ! -s "$APK" ]; then
-            echo "ERROR: APK not found in app/build/outputs/apk/oss/release"
+            echo "ERROR: Universal APK (32-bit + 64-bit ABIs) not found"
             find app/build/outputs/apk -maxdepth 5 -type f -name '*.apk' -print || true
             exit 1
           fi
@@ -165,7 +169,7 @@ jobs:
             --ks-key-alias "$CLOUDNODE_KEY_ALIAS" \
             --ks-pass env:CLOUDNODE_KEYSTORE_PASSWORD \
             --key-pass env:CLOUDNODE_KEY_PASSWORD \
-            --min-sdk-version 21 \
+            --min-sdk-version 23 \
             "$APK"
 
           echo "Verifying APK signature..."
