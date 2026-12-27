@@ -1,0 +1,137 @@
+name: CloudNode API Monitor
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudnode-api-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Restore monitor state
+        uses: actions/cache@v4
+        with:
+          path: .monitor-state/state.json
+          key: cloudnode-api-state-${{ github.run_id }}
+          restore-keys: |
+            cloudnode-api-state-
+
+      - name: Check API and send transition alerts
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.CLOUDNODE_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.CLOUDNODE_OWNER_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import urllib.error
+          import urllib.request
+
+          endpoint = "https://api.cloudnodes.ru:8443/health"
+          state_path = pathlib.Path(".monitor-state/state.json")
+          state_path.parent.mkdir(parents=True, exist_ok=True)
+
+          try:
+              state = json.loads(state_path.read_text()) if state_path.exists() else {}
+          except Exception:
+              state = {}
+
+          failures = int(state.get("consecutive_failures", 0))
+          alerted = bool(state.get("alerted", False))
+
+          healthy = False
+          detail = ""
+          try:
+              req = urllib.request.Request(
+                  endpoint,
+                  headers={"User-Agent": "CloudNode-External-Monitor/1.0"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  code = response.status
+                  body = response.read(65536).decode("utf-8", "replace")
+              payload = json.loads(body)
+              healthy = code == 200 and payload.get("status") == "ok"
+              detail = f"HTTP {code}; ответ API: {payload}"
+              if not healthy:
+                  detail = f"Некорректный ответ API: {detail}"
+          except urllib.error.HTTPError as exc:
+              detail = f"HTTP {exc.code}: {exc.reason}"
+          except Exception as exc:
+              detail = f"{type(exc).__name__}: {exc}"
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+          def notify(message):
+              if not token or not chat_id:
+                  print("::warning::Не заданы GitHub Secrets CLOUDNODE_BOT_TOKEN и/или CLOUDNODE_OWNER_CHAT_ID.")
+                  return False
+              data = json.dumps({
+                  "chat_id": chat_id,
+                  "text": message,
+                  "disable_web_page_preview": True,
+              }).encode()
+              request = urllib.request.Request(
+                  f"https://api.telegram.org/bot{token}/sendMessage",
+                  data=data,
+                  headers={"Content-Type": "application/json"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      result = json.loads(response.read().decode())
+                  if result.get("ok"):
+                      return True
+                  print("::warning::Telegram API не подтвердил отправку.")
+              except Exception as exc:
+                  print(f"::warning::Не удалось отправить Telegram-уведомление: {type(exc).__name__}")
+              return False
+
+          if healthy:
+              if alerted:
+                  message = (
+                      "🟢 CloudNode API снова доступен.\n"
+                      f"Проверка: {endpoint}\n"
+                      f"{detail}"
+                  )
+                  if notify(message):
+                      alerted = False
+                      failures = 0
+                      print("Отправлено уведомление о восстановлении.")
+                  else:
+                      print("Восстановление обнаружено; повтор отправки будет при следующей проверке.")
+              else:
+                  failures = 0
+                  print(f"API доступен: {detail}")
+          else:
+              failures += 1
+              print(f"Проверка не пройдена ({failures}/3): {detail}")
+              if failures >= 3 and not alerted:
+                  message = (
+                      "🔴 CloudNode API недоступен извне!\n"
+                      "Три проверки подряд завершились ошибкой. Возможны сбой сети/DNS/TLS, "
+                      "недоступность сервера или региональная блокировка домена/IP.\n"
+                      f"Адрес: {endpoint}\n"
+                      f"Последняя ошибка: {detail}"
+                  )
+                  if notify(message):
+                      alerted = True
+                      print("Отправлено уведомление о сбое.")
+                  else:
+                      print("Сбой обнаружен; отправка будет повторяться до успешного уведомления.")
+
+          state_path.write_text(json.dumps({
+              "consecutive_failures": failures,
+              "alerted": alerted,
+          }))
+          PY
