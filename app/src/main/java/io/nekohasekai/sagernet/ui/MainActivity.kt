@@ -1137,7 +1137,7 @@ class MainActivity : ThemedActivity(),
                 background = rounded(panel)
             }
             statusCard.addView(label("СОСТОЯНИЕ ПОДКЛЮЧЕНИЯ", 11f, muted, true))
-            cloudNodeHomeStatus = label("○  Сеть не доступна", 19f, white, true).apply {
+            cloudNodeHomeStatus = label("○  Не в сети", 19f, android.graphics.Color.rgb(255, 82, 82), true).apply {
                 setPadding(0, dp(10), 0, 0)
             }
             statusCard.addView(cloudNodeHomeStatus)
