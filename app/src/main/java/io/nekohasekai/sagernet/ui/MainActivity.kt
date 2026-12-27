@@ -100,6 +100,8 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoading = false
     private var cloudNodeSessionStarting = false
     private var rewardedAdLoadError: String? = null
+    private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
+    private var ruStoreUpdateCheckStarted = false
 
     // Access origin is explicit in every API request. The server remains the
     // authority and must validate the origin against the authenticated grant.
@@ -1547,6 +1549,13 @@ class MainActivity : ThemedActivity(),
     private fun changeState(state: BaseService.State, msg: String? = null, animate: Boolean = false) {
         val previousState = DataStore.serviceState
         DataStore.serviceState = state
+        if (state == BaseService.State.Connected &&
+            previousState != BaseService.State.Connected &&
+            premiumSessionPrefs.getBoolean("api_session_active", false)
+        ) {
+            if (cloudNodeRuStoreSdk == null) cloudNodeRuStoreSdk = CloudNodeRuStoreSdk(this)
+            cloudNodeRuStoreSdk?.onSuccessfulConnection()
+        }
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
@@ -1729,8 +1738,21 @@ class MainActivity : ThemedActivity(),
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!ruStoreUpdateCheckStarted &&
+            DataStore.serviceState != BaseService.State.Connected &&
+            DataStore.serviceState != BaseService.State.Connecting
+        ) {
+            ruStoreUpdateCheckStarted = true
+            if (cloudNodeRuStoreSdk == null) cloudNodeRuStoreSdk = CloudNodeRuStoreSdk(this)
+            cloudNodeRuStoreSdk?.checkForUpdates()
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        cloudNodeRuStoreSdk?.destroy()
         GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)
         connection.disconnect(this)
