@@ -113,7 +113,7 @@ class CloudNodeRuStoreSdk(private val activity: Activity) {
         reviewManager.requestReviewFlow()
             .addOnSuccessListener { reviewInfo ->
                 if (!activity.isFinishing && !activity.isDestroyed) {
-                    reviewManager.launchReviewFlow(activity, reviewInfo)
+                    reviewManager.launchReviewFlow(reviewInfo)
                         .addOnFailureListener { error ->
                             Log.i(TAG, "RuStore review flow was not displayed", error)
                         }
