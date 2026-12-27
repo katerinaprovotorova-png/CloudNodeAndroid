@@ -34,6 +34,7 @@ import moe.matsuri.nb4a.utils.JavaUtil
 import moe.matsuri.nb4a.utils.cleanWebview
 import java.io.File
 import androidx.work.Configuration as WorkConfiguration
+import com.my.tracker.MyTracker
 import ru.ok.tracer.CoreTracerConfiguration
 import ru.ok.tracer.HasTracerConfiguration
 import ru.ok.tracer.TracerConfiguration
@@ -73,6 +74,10 @@ class SagerNet : Application(),
 
     override fun onCreate() {
         super.onCreate()
+
+        if (isMainProcess) {
+            MyTracker.initTracker(BuildConfig.MYTRACKER_SDK_KEY, this)
+        }
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
