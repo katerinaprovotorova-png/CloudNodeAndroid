@@ -16,8 +16,11 @@ curl -fLSsO https://github.com/SagerNet/sing-geoip/releases/download/$VERSION_GE
 xz -9 geoip.db
 
 ####
-VERSION_GEOSITE="20261115005626"
+# Use the official latest-release asset URL: pinned dated tags can disappear
+# or lag behind the current published database.
+VERSION_GEOSITE="latest"
 echo "VERSION_GEOSITE=$VERSION_GEOSITE"
 echo -n $VERSION_GEOSITE > geosite.version.txt
-curl -fLSsO https://github.com/SagerNet/sing-geosite/releases/download/$VERSION_GEOSITE/geosite.db
+curl --retry 3 --retry-delay 2 -fLSs   -o geosite.db   https://github.com/SagerNet/sing-geosite/releases/latest/download/geosite.db
+test -s geosite.db
 xz -9 geosite.db
