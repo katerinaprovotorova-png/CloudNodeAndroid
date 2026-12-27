@@ -1148,23 +1148,52 @@ class MainActivity : ThemedActivity(),
             val connectButton = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setPadding(dp(12), dp(7), dp(12), dp(7))
-                background = rounded(accent, 14)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(
+                        android.graphics.Color.rgb(49, 157, 255),
+                        android.graphics.Color.rgb(25, 91, 220)
+                    )
+                ).apply {
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), android.graphics.Color.rgb(132, 199, 255))
+                }
+                elevation = dp(8).toFloat()
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { handleCloudNodeConnectClick() }
-                addView(label("Включить", 16f, white, true).apply {
+                addView(label("Включить", 20f, white, true).apply {
                     gravity = android.view.Gravity.CENTER
                 })
-                addView(label("Посмотрите короткую рекламу для бесплатного подключения", 10f, white).apply {
+                addView(label("Посмотрите короткую рекламу для бесплатного подключения", 11f, white).apply {
                     gravity = android.view.Gravity.CENTER
-                    alpha = 0.9f
+                    alpha = 0.96f
                 })
             }
             cloudNodeHomeConnectButton = connectButton
             page.addView(connectButton, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
-            ).apply { bottomMargin = dp(10) })
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(78)
+            ).apply { bottomMargin = dp(14) })
+
+            val statsCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = rounded(panel)
+            }
+            statsCard.addView(label("ВАШ ДОСТУП", 11f, muted, true))
+            cloudNodeHomeStats = label(
+                "Остаток времени: —\nИспользовано: —\nОсталось трафика: —",
+                14f,
+                white
+            ).apply {
+                setPadding(0, dp(8), 0, 0)
+                setLineSpacing(dp(3).toFloat(), 1f)
+            }
+            statsCard.addView(cloudNodeHomeStats)
+            page.addView(statsCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16) })
 
             val adminActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             adminActions.addView(actionButton("Добавить ссылку из буфера обмена", {
@@ -1618,11 +1647,14 @@ class MainActivity : ThemedActivity(),
         } else if (state == BaseService.State.Connecting) {
             "◌  Ищем сеть..."
         } else {
-            "○  Сеть не доступна"
+            "○  Не в сети"
         }
         cloudNodeHomeStatus?.setTextColor(
-            if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
-            else android.graphics.Color.WHITE
+            when (state) {
+                BaseService.State.Connected -> android.graphics.Color.rgb(76, 175, 80)
+                BaseService.State.Connecting -> android.graphics.Color.rgb(255, 190, 70)
+                else -> android.graphics.Color.rgb(255, 82, 82)
+            }
         )
         val connectTitle = cloudNodeHomeConnectButton?.getChildAt(0) as? TextView
         val connectSubtitle = cloudNodeHomeConnectButton?.getChildAt(1) as? TextView
