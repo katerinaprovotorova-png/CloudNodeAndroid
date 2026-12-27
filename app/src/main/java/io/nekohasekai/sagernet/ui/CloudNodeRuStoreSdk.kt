@@ -56,7 +56,9 @@ class CloudNodeRuStoreSdk(private val activity: Activity) {
                     info.updateAvailability == UpdateAvailability.UPDATE_AVAILABLE -> {
                         updateManager.startUpdateFlow(
                             info,
-                            AppUpdateOptions.Builder().build()
+                            AppUpdateOptions.Builder()
+                                .appUpdateType(AppUpdateType.FLEXIBLE)
+                                .build()
                         ).addOnFailureListener { error ->
                             Log.w(TAG, "RuStore update flow could not be started", error)
                         }
