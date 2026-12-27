@@ -72,6 +72,7 @@ android {
             .get()
         buildConfigField("String", "CLOUDNODE_BANNER_AD_UNIT_ID", "\"$cloudNodeBannerAdUnitId\"")
         buildConfigField("String", "CLOUDNODE_REWARDED_AD_UNIT_ID", "\"$cloudNodeRewardedAdUnitId\"")
+        buildConfigField("String", "MYTRACKER_SDK_KEY", "\"JGRkkopg0A/W2oleQtGH6t8+HmonGrxT/iug7w8tmFRoa1nJ7NLpG0Hfi+ZPIh3ejqG4NrwU6Wzk2Jb4Nw==\"")
     }
     
     packaging {
@@ -132,6 +133,9 @@ dependencies {
     // Актуальная версия Yandex Mobile Ads SDK
     implementation("com.yandex.android:mobileads:8.8.1")
     implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
+
+    // MyTracker analytics SDK.
+    implementation("com.my.tracker:mytracker-sdk:3.3.+")
 
     // Tracer: Java/Kotlin crashes, ANR, native crashes and crash-free metrics.
     implementation(platform("ru.ok.tracer:tracer-platform:1.6.0"))
