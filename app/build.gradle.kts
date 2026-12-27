@@ -111,5 +111,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
     
     // Актуальная версия Yandex Mobile Ads SDK
-    implementation("com.yandex.android:mobileads:8.8.0")
+    implementation("com.yandex.android:mobileads:8.8.1")
+    implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
 }
