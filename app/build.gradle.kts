@@ -5,16 +5,29 @@ plugins {
     id("kotlin-android")
     id("com.google.devtools.ksp")
     id("kotlin-parcelize")
+    id("ru.ok.tracer") version "1.6.0"
 }
 
 // Явно указываем репозитории, чтобы библиотека гарантированно скачалась
 repositories {
     google()
     mavenCentral()
+    maven(url = "https://nexus-external.vkteam.ru/repository/maven-tracer-public-exposed")
+    maven(url = "https://nexus-external.rustore.ru/repository/maven-rustore-exposed")
     maven(url = "https://ads.maven.yandex.net/")
 }
 
 setupApp()
+
+tracer {
+    create("defaultConfig") {
+        pluginToken = System.getenv("TRACER_PLUGIN_TOKEN") ?: ""
+        appToken = System.getenv("TRACER_APP_TOKEN") ?: ""
+        uploadMapping = true
+        uploadNativeSymbols = true
+        uploadRetryCount = 2
+    }
+}
 
 android {
     compileOptions {
@@ -32,6 +45,7 @@ android {
     buildFeatures {
         buildConfig = true
         viewBinding = true
+        resValues = true
         aidl = true
     }
     
@@ -113,4 +127,13 @@ dependencies {
     // Актуальная версия Yandex Mobile Ads SDK
     implementation("com.yandex.android:mobileads:8.8.1")
     implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
+
+    // Tracer: Java/Kotlin crashes, ANR, native crashes and crash-free metrics.
+    implementation(platform("ru.ok.tracer:tracer-platform:1.6.0"))
+    implementation("ru.ok.tracer:tracer-crash-report")
+    implementation("ru.ok.tracer:tracer-crash-report-native")
+
+    // RuStore in-app updates and ratings/reviews.
+    implementation("ru.rustore.sdk:appupdate:10.6.0")
+    implementation("ru.rustore.sdk:review:11.0.0")
 }
