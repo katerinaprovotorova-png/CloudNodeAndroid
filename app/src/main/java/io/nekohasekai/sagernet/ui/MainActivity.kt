@@ -1414,7 +1414,7 @@ class MainActivity : ThemedActivity(),
                         cloudNodeHomeStats?.text =
                             "Сторонний VPN-профиль\nОстаток времени: $timeText\nТрафик учитывается по тарифу стороннего сервера"
                     }
-                } else if (api.hasDeviceToken() && (premiumSessionPrefs.getBoolean("cloudnode_access_tracking", false) || adminLinked)) {
+                } else if (api.hasDeviceToken()) {
                     try {
                         val access = when {
                             adminLinked -> api.get("/api/v1/admin-link/status")
