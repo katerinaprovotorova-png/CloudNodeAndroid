@@ -1004,7 +1004,7 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeHomeStats: TextView? = null
     private var cloudNodeStatsJob: Job? = null
     private var cloudNodeCountdownJob: Job? = null
-    private var cloudNodeTrafficSummary = "Трафик: — из 250 МБ"
+    private var cloudNodeTrafficSummary = "Использовано: — из 250 МБ"
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
 
@@ -1355,7 +1355,7 @@ class MainActivity : ThemedActivity(),
                             "${minutes} мин"
                         }
                         if (shouldShowRewardedAccessStats() && DataStore.serviceState == BaseService.State.Connected) {
-                            cloudNodeHomeStats?.text = "Время: $timeText\n$cloudNodeTrafficSummary"
+                            cloudNodeHomeStats?.text = "Бесплатно осталось: $timeText\n$cloudNodeTrafficSummary"
                             cloudNodeHomeStats?.visibility = View.VISIBLE
                         } else {
                             cloudNodeHomeStats?.visibility = View.GONE
@@ -1460,14 +1460,14 @@ class MainActivity : ThemedActivity(),
                         } else "Сеанс завершён"
 
                         val trafficText = if (limit > 0L) {
-                            "Трафик: ${formatCloudNodeTraffic(remaining)} из ${formatCloudNodeTraffic(limit)}"
+                            "Использовано: ${formatCloudNodeTraffic(used)} из ${formatCloudNodeTraffic(limit)}"
                         } else "Трафик: данные сервера недоступны"
                         val standardRewardedAccess = !premiumTracked && !adminLinked && !externalProfileActive
 
                         runOnUiThread {
                             if (standardRewardedAccess && apiSessionTracked) {
                                 cloudNodeTrafficSummary = trafficText
-                                cloudNodeHomeStats?.text = "Время: $timeText\n$trafficText"
+                                cloudNodeHomeStats?.text = "Бесплатно осталось: $timeText\n$trafficText"
                                 cloudNodeHomeStats?.visibility = if (
                                     DataStore.serviceState == BaseService.State.Connected
                                 ) View.VISIBLE else View.GONE
