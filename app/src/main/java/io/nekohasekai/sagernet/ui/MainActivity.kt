@@ -1464,8 +1464,18 @@ class MainActivity : ThemedActivity(),
                         } else "Трафик: данные сервера недоступны"
                         val standardRewardedAccess = !premiumTracked && !adminLinked && !externalProfileActive
 
+                        // The server session is authoritative. Restore the local marker
+                        // if Android lost it while the rewarded session is still active.
+                        if (standardRewardedAccess && sessionActive && !apiSessionTracked) {
+                            premiumSessionPrefs.edit()
+                                .putBoolean("api_session_active", true)
+                                .putBoolean("api_session_premium", false)
+                                .putBoolean("api_session_admin_link", false)
+                                .apply()
+                        }
+
                         runOnUiThread {
-                            if (standardRewardedAccess && apiSessionTracked) {
+                            if (standardRewardedAccess && sessionActive) {
                                 cloudNodeTrafficSummary = trafficText
                                 cloudNodeHomeStats?.text = "Бесплатно осталось: $timeText\n$trafficText"
                                 cloudNodeHomeStats?.visibility = if (
