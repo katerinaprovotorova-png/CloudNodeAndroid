@@ -24,6 +24,7 @@ import androidx.annotation.IdRes
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -144,39 +145,57 @@ class MainActivity : ThemedActivity(),
         setContentView(binding.root)
         handleCloudNodeShortcut(intent)
 
-        // ✅ Инициализация рекламы с естественным размером баннера
+        // Initialize Yandex Ads first; calculate the sticky size only after
+        // the actual banner container has been laid out.
         YandexAds.initialize(this) {
-            val adWidthPx = resources.displayMetrics.widthPixels
-            val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
-            binding.bannerAdView.setAdSize(BannerAdSize.sticky(this, adWidthDp))
-
-            binding.bannerAdView.setBannerAdEventListener(object : BannerAdEventListener {
-                override fun onAdLoaded() {
-                    binding.bannerAdView.visibility = View.VISIBLE
-                    binding.bannerAdView.post {
-                        binding.bannerAdView.requestLayout()
-                        binding.bannerAdView.bringToFront()
-                        val bannerHeight = binding.bannerAdView.height
-                        val extraMargin = (8 * resources.displayMetrics.density).toInt()
-                        cloudNodeHomeView?.setPadding(
-                            cloudNodeHomeView?.paddingLeft ?: 0,
-                            cloudNodeHomeView?.paddingTop ?: 0,
-                            cloudNodeHomeView?.paddingRight ?: 0,
-                            bannerHeight + extraMargin
-                        )
-                        val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
-                        lp.bottomMargin = bannerHeight + extraMargin
-                        binding.stats.layoutParams = lp
+            binding.bannerAdView.doOnLayout { banner ->
+                if (isFinishing || isDestroyed) {
+                    banner.destroy()
+                    return@doOnLayout
+                }
+                val adWidthPx = banner.width.takeIf { it > 0 }
+                    ?: resources.displayMetrics.widthPixels
+                val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
+                banner.setAdSize(BannerAdSize.sticky(this, adWidthDp))
+                banner.setBannerAdEventListener(object : BannerAdEventListener {
+                    override fun onAdLoaded() {
+                        if (isFinishing || isDestroyed) {
+                            banner.destroy()
+                            return
+                        }
+                        banner.visibility = View.VISIBLE
+                        banner.post {
+                            banner.requestLayout()
+                            banner.bringToFront()
+                            val bannerHeight = banner.height
+                            val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                            cloudNodeHomeView?.setPadding(
+                                cloudNodeHomeView?.paddingLeft ?: 0,
+                                cloudNodeHomeView?.paddingTop ?: 0,
+                                cloudNodeHomeView?.paddingRight ?: 0,
+                                bannerHeight + extraMargin
+                            )
+                            val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
+                            lp.bottomMargin = bannerHeight + extraMargin
+                            binding.stats.layoutParams = lp
+                        }
                     }
-                }
-                override fun onAdFailedToLoad(error: AdRequestError) {
-                    android.util.Log.e("CloudNodeAds", "Banner load failed: ${error.code} — ${error.description}")
-                    binding.bannerAdView.visibility = View.GONE
-                }
-                override fun onAdClicked() {}
-                override fun onImpression(impressionData: ImpressionData?) {}
-            })
-            binding.bannerAdView.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                    override fun onAdFailedToLoad(error: AdRequestError) {
+                        android.util.Log.e(
+                            "CloudNodeAds",
+                            "Banner load failed: ${error.code} — ${error.description}"
+                        )
+                        banner.visibility = View.GONE
+                    }
+                    override fun onAdClicked() {}
+                    override fun onImpression(impressionData: ImpressionData?) {}
+                })
+                android.util.Log.i(
+                    "CloudNodeAds",
+                    "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp"
+                )
+                banner.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+            }
             loadRewardedAd()
         }
 
@@ -982,7 +1001,7 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeHomeStats: TextView? = null
     private var cloudNodeStatsJob: Job? = null
     private var cloudNodeCountdownJob: Job? = null
-    private var cloudNodeTrafficSummary = "Использовано: —\nОсталось трафика: —"
+    private var cloudNodeTrafficSummary = "Трафик: — из 250 МБ"
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
 
@@ -1040,6 +1059,12 @@ class MainActivity : ThemedActivity(),
                 setPadding(0, dp(10), 0, 0)
             }
             statusCard.addView(cloudNodeHomeStatus)
+            cloudNodeHomeStats = label("", 13f, muted).apply {
+                setPadding(0, dp(10), 0, 0)
+                maxLines = 2
+                visibility = View.GONE
+            }
+            statusCard.addView(cloudNodeHomeStats)
             page.addView(statusCard, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(18) })
@@ -1302,19 +1327,19 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    private fun shouldShowRewardedAccessStats(): Boolean =
+        premiumSessionPrefs.getBoolean("api_session_active", false) &&
+            !premiumSessionPrefs.getBoolean("api_session_premium", false) &&
+            !premiumSessionPrefs.getBoolean("api_session_admin_link", false) &&
+            !premiumSessionPrefs.getBoolean("admin_link_active", false) &&
+            !premiumSessionPrefs.getBoolean("external_profile_active", false)
+
     private fun startLocalAccessCountdown() {
         if (cloudNodeCountdownJob != null) return
         cloudNodeCountdownJob = lifecycleScope.launch {
             while (true) {
                 if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
-                    val expiresAt = premiumSessionPrefs.getLong("external_profile_session_expires_at", 0L)
-                    if (expiresAt > 0L) {
-                        val remainingMillis = expiresAt - System.currentTimeMillis()
-                        val seconds = ((remainingMillis + 999L) / 1000L).coerceAtLeast(0L)
-                        cloudNodeHomeStats?.text =
-                            "Остаток времени: ${(seconds + 59L) / 60L} мин\nТрафик учитывается по тарифу стороннего сервера"
-
-                    }
+                    cloudNodeHomeStats?.visibility = View.GONE
                 } else {
                     val expiresAt = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
                     if (expiresAt > 0L) {
@@ -1326,8 +1351,12 @@ class MainActivity : ThemedActivity(),
                         } else {
                             "${minutes} мин"
                         }
-                        cloudNodeHomeStats?.text =
-                            "Остаток времени: $timeText\n$cloudNodeTrafficSummary"
+                        if (shouldShowRewardedAccessStats() && DataStore.serviceState == BaseService.State.Connected) {
+                            cloudNodeHomeStats?.text = "Время: $timeText\n$cloudNodeTrafficSummary"
+                            cloudNodeHomeStats?.visibility = View.VISIBLE
+                        } else {
+                            cloudNodeHomeStats?.visibility = View.GONE
+                        }
                     }
                 }
                 delay(1_000)
@@ -1428,12 +1457,20 @@ class MainActivity : ThemedActivity(),
                         } else "Сеанс завершён"
 
                         val trafficText = if (limit > 0L) {
-                            "Использовано: ${formatCloudNodeTraffic(used)} / ${formatCloudNodeTraffic(limit)}\nОсталось трафика: ${formatCloudNodeTraffic(remaining)}"
-                        } else "Трафик: ожидаем данные сервера"
+                            "Трафик: ${formatCloudNodeTraffic(remaining)} из ${formatCloudNodeTraffic(limit)}"
+                        } else "Трафик: данные сервера недоступны"
+                        val standardRewardedAccess = !premiumTracked && !adminLinked && !externalProfileActive
 
                         runOnUiThread {
-                            cloudNodeTrafficSummary = trafficText
-                            cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
+                            if (standardRewardedAccess && apiSessionTracked) {
+                                cloudNodeTrafficSummary = trafficText
+                                cloudNodeHomeStats?.text = "Время: $timeText\n$trafficText"
+                                cloudNodeHomeStats?.visibility = if (
+                                    DataStore.serviceState == BaseService.State.Connected
+                                ) View.VISIBLE else View.GONE
+                            } else {
+                                cloudNodeHomeStats?.visibility = View.GONE
+                            }
                             // The backend is authoritative. If the grant or its session
                             // expired while the app was in background, stop the local
                             // Android tunnel immediately after the next status refresh.
@@ -1459,7 +1496,7 @@ class MainActivity : ThemedActivity(),
                     } catch (e: Exception) {
                         android.util.Log.w("CloudNodeStats", "Не удалось обновить статус доступа", e)
                         runOnUiThread {
-                            cloudNodeHomeStats?.text = "Остаток времени и трафик: серверные данные временно недоступны"
+                            cloudNodeHomeStats?.visibility = View.GONE
                         }
                     }
                 }
@@ -1523,6 +1560,9 @@ class MainActivity : ThemedActivity(),
             if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
             else android.graphics.Color.WHITE
         )
+        if (state != BaseService.State.Connected || !shouldShowRewardedAccessStats()) {
+            cloudNodeHomeStats?.visibility = View.GONE
+        }
         val connectTitle = cloudNodeHomeConnectButton?.getChildAt(0) as? TextView
         val connectSubtitle = cloudNodeHomeConnectButton?.getChildAt(1) as? TextView
         when (state) {
