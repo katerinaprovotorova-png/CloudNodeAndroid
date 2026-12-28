@@ -202,7 +202,13 @@ class MainActivity : ThemedActivity(),
             loadRewardedAd()
         }
 
-        changeState(BaseService.State.Idle)
+        // Keep the live VPN state while the Activity is recreated (for example,
+        // after screen rotation). The service callback will provide the actual state.
+        if (DataStore.serviceState != BaseService.State.Connected &&
+            DataStore.serviceState != BaseService.State.Connecting
+        ) {
+            changeState(BaseService.State.Idle)
+        }
         connection.connect(this, this)
         DataStore.configurationStore.registerChangeListener(this)
         GroupManager.userInterface = GroupInterfaceAdapter(this)
@@ -1064,7 +1070,7 @@ class MainActivity : ThemedActivity(),
             statusCard.addView(cloudNodeHomeStatus)
             cloudNodeHomeStats = label("", 13f, muted).apply {
                 setPadding(0, dp(10), 0, 0)
-                maxLines = 2
+                maxLines = 3
                 visibility = View.GONE
             }
             statusCard.addView(cloudNodeHomeStats)
@@ -1333,8 +1339,6 @@ class MainActivity : ThemedActivity(),
     private fun shouldShowRewardedAccessStats(): Boolean =
         premiumSessionPrefs.getBoolean("api_session_active", false) &&
             !premiumSessionPrefs.getBoolean("api_session_premium", false) &&
-            !premiumSessionPrefs.getBoolean("api_session_admin_link", false) &&
-            !premiumSessionPrefs.getBoolean("admin_link_active", false) &&
             !premiumSessionPrefs.getBoolean("external_profile_active", false)
 
     private fun startLocalAccessCountdown() {
@@ -1382,8 +1386,10 @@ class MainActivity : ThemedActivity(),
                 // when an earlier failed provisioning cleanup is explicitly pending.
                 // Never delete a freshly-created Marzban user while Android is still
                 // importing the profile or waiting for the VPN permission dialog.
-                if (apiSessionTracked && !DataStore.serviceState.canStop &&
-                    (localTunnelWasConnected || cleanupPending)) {
+                if (cleanupPending ||
+                    (apiSessionTracked && localTunnelWasConnected &&
+                        DataStore.serviceState == BaseService.State.Stopped)
+                ) {
                     try {
                         api.post(
                             if (cleanupPending) "/api/v1/session/abort"
@@ -1460,9 +1466,11 @@ class MainActivity : ThemedActivity(),
                         } else "Сеанс завершён"
 
                         val trafficText = if (limit > 0L) {
-                            "Использовано: ${formatCloudNodeTraffic(used)} из ${formatCloudNodeTraffic(limit)}"
+                            "Использовано: ${formatCloudNodeTraffic(used)} из ${formatCloudNodeTraffic(limit)}" +
+                                "\nОсталось трафика: ${formatCloudNodeTraffic(remaining)}"
                         } else "Трафик: данные сервера недоступны"
                         val standardRewardedAccess = !premiumTracked && !adminLinked && !externalProfileActive
+                        val rewardedAccess = !premiumTracked && !externalProfileActive
 
                         // The server session is authoritative. Restore the local marker
                         // if Android lost it while the rewarded session is still active.
@@ -1475,9 +1483,9 @@ class MainActivity : ThemedActivity(),
                         }
 
                         runOnUiThread {
-                            if (standardRewardedAccess && sessionActive) {
+                            if (rewardedAccess && accessAvailable && remainingSeconds > 0L) {
                                 cloudNodeTrafficSummary = trafficText
-                                cloudNodeHomeStats?.text = "Бесплатно осталось: $timeText\n$trafficText"
+                                cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
                                 cloudNodeHomeStats?.visibility = if (
                                     DataStore.serviceState == BaseService.State.Connected
                                 ) View.VISIBLE else View.GONE
@@ -1487,8 +1495,7 @@ class MainActivity : ThemedActivity(),
                             // The backend is authoritative. If the grant or its session
                             // expired while the app was in background, stop the local
                             // Android tunnel immediately after the next status refresh.
-                            val grantExpired = (apiSessionTracked && !sessionActive) ||
-                                !accessAvailable || remainingSeconds <= 0L ||
+                            val grantExpired = !accessAvailable || remainingSeconds <= 0L ||
                                 (limit > 0L && remaining <= 0L)
                             // The server may expire access while the app is in the background.
                             // Stop only a tunnel that is actually connected; an idle app
