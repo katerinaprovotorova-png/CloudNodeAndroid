@@ -1010,7 +1010,7 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeHomeStats: TextView? = null
     private var cloudNodeStatsJob: Job? = null
     private var cloudNodeCountdownJob: Job? = null
-    private var cloudNodeTrafficSummary = "Использовано: — из 250 МБ"
+    private var cloudNodeTrafficSummary = "Данные сервера загружаются…"
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
 
@@ -1344,6 +1344,8 @@ class MainActivity : ThemedActivity(),
         if (cloudNodeCountdownJob != null) return
         cloudNodeCountdownJob = lifecycleScope.launch {
             while (true) {
+                // A third-party profile has no CloudNode account-status endpoint,
+                // so its locally enforced one-hour limit remains local.
                 if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
                     val expiresAt = premiumSessionPrefs.getLong("external_profile_session_expires_at", 0L)
                     val seconds = ((expiresAt - System.currentTimeMillis() + 999L) / 1000L)
@@ -1355,25 +1357,9 @@ class MainActivity : ThemedActivity(),
                     cloudNodeHomeStats?.visibility = if (
                         DataStore.serviceState == BaseService.State.Connected
                     ) View.VISIBLE else View.GONE
-                } else {
-                    val expiresAt = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
-                    if (expiresAt > 0L) {
-                        val seconds = ((expiresAt - System.currentTimeMillis() + 999L) / 1000L)
-                            .coerceAtLeast(0L)
-                        val minutes = (seconds + 59L) / 60L
-                        val timeText = if (minutes >= 60L) {
-                            "${minutes / 60L} ч ${minutes % 60L} мин"
-                        } else {
-                            "${minutes} мин"
-                        }
-                        if (shouldShowCloudNodeAccessStats() && DataStore.serviceState == BaseService.State.Connected) {
-                            cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$cloudNodeTrafficSummary"
-                            cloudNodeHomeStats?.visibility = View.VISIBLE
-                        } else {
-                            cloudNodeHomeStats?.visibility = View.GONE
-                        }
-                    }
                 }
+                // CloudNode access is deliberately NOT counted down from the phone clock.
+                // Its remaining time and traffic are refreshed from the authoritative API.
                 delay(1_000)
             }
         }
@@ -1451,22 +1437,6 @@ class MainActivity : ThemedActivity(),
                         } else {
                             access.optLong("remaining_seconds", 0L)
                         }.coerceAtLeast(0L)
-                        val now = System.currentTimeMillis()
-                        val candidateExpiry = if (accessAvailable && remainingSeconds > 0L) {
-                            now + remainingSeconds * 1_000L
-                        } else {
-                            0L
-                        }
-                        val previousExpiry = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
-                        val accessExpiry = when {
-                            candidateExpiry == 0L -> 0L
-                            previousExpiry > now -> minOf(previousExpiry, candidateExpiry)
-                            else -> candidateExpiry
-                        }
-                        premiumSessionPrefs.edit()
-                            .putLong("cloudnode_access_expires_at", accessExpiry)
-                            .apply()
-
                         val limit = access.optLong("traffic_limit_bytes", 0L).coerceAtLeast(0L)
                         val used = access.optLong("traffic_used_bytes", 0L).coerceAtLeast(0L)
                         val remaining = (limit - used).coerceAtLeast(0L)
