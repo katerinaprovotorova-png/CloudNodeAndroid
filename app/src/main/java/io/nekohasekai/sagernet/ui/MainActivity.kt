@@ -1516,11 +1516,21 @@ class MainActivity : ThemedActivity(),
                     } catch (e: Exception) {
                         android.util.Log.w("CloudNodeStats", "Не удалось обновить статус доступа", e)
                         runOnUiThread {
-                            cloudNodeHomeStats?.visibility = View.GONE
+                            // Keep the immediate placeholder or last successful server values
+                            // visible during a temporary API/network failure.
+                            if (DataStore.serviceState == BaseService.State.Connected &&
+                                shouldShowCloudNodeAccessStats()
+                            ) {
+                                if (cloudNodeHomeStats?.text.isNullOrBlank()) {
+                                    cloudNodeHomeStats?.text =
+                                        "Остаток времени: загружаем данные сервера…\\nТрафик: загружаем данные сервера…"
+                                }
+                                cloudNodeHomeStats?.visibility = View.VISIBLE
+                            }
                         }
                     }
                 }
-                delay(5_000)
+                delay(1_000)
             }
         }
     }
@@ -1587,8 +1597,16 @@ class MainActivity : ThemedActivity(),
             if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
             else android.graphics.Color.WHITE
         )
-        if (state != BaseService.State.Connected || !shouldShowCloudNodeAccessStats()) {
+        if (state != BaseService.State.Connected) {
             cloudNodeHomeStats?.visibility = View.GONE
+        } else {
+            // Show the stats row together with "В сети"; the API poll replaces
+            // this placeholder with authoritative server values as soon as they arrive.
+            if (cloudNodeHomeStats?.text.isNullOrBlank()) {
+                cloudNodeHomeStats?.text =
+                    "Остаток времени: загружаем данные сервера…\\nТрафик: загружаем данные сервера…"
+            }
+            cloudNodeHomeStats?.visibility = View.VISIBLE
         }
         val connectTitle = cloudNodeHomeConnectButton?.getChildAt(0) as? TextView
         val connectSubtitle = cloudNodeHomeConnectButton?.getChildAt(1) as? TextView
