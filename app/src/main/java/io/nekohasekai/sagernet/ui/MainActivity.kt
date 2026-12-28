@@ -1386,9 +1386,9 @@ class MainActivity : ThemedActivity(),
                 // when an earlier failed provisioning cleanup is explicitly pending.
                 // Never delete a freshly-created Marzban user while Android is still
                 // importing the profile or waiting for the VPN permission dialog.
-                if (cleanupPending ||
-                    (apiSessionTracked && localTunnelWasConnected &&
-                        DataStore.serviceState == BaseService.State.Stopped)
+                if (apiSessionTracked &&
+                    (cleanupPending ||
+                        (localTunnelWasConnected && DataStore.serviceState == BaseService.State.Stopped))
                 ) {
                     try {
                         api.post(
