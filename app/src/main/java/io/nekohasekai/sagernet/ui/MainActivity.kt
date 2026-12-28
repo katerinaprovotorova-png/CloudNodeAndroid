@@ -1336,17 +1336,25 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    private fun shouldShowRewardedAccessStats(): Boolean =
-        premiumSessionPrefs.getBoolean("api_session_active", false) &&
-            !premiumSessionPrefs.getBoolean("api_session_premium", false) &&
-            !premiumSessionPrefs.getBoolean("external_profile_active", false)
+    private fun shouldShowCloudNodeAccessStats(): Boolean =
+        premiumSessionPrefs.getBoolean("api_session_active", false) ||
+            premiumSessionPrefs.getBoolean("external_profile_active", false)
 
     private fun startLocalAccessCountdown() {
         if (cloudNodeCountdownJob != null) return
         cloudNodeCountdownJob = lifecycleScope.launch {
             while (true) {
                 if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
-                    cloudNodeHomeStats?.visibility = View.GONE
+                    val expiresAt = premiumSessionPrefs.getLong("external_profile_session_expires_at", 0L)
+                    val seconds = ((expiresAt - System.currentTimeMillis() + 999L) / 1000L)
+                        .coerceAtLeast(0L)
+                    val timeText = if (expiresAt > 0L) "${(seconds + 59L) / 60L} мин"
+                        else "ожидание подключения"
+                    cloudNodeHomeStats?.text =
+                        "Сторонний профиль\nОстаток времени: $timeText\nТрафик учитывается по тарифу стороннего сервера"
+                    cloudNodeHomeStats?.visibility = if (
+                        DataStore.serviceState == BaseService.State.Connected
+                    ) View.VISIBLE else View.GONE
                 } else {
                     val expiresAt = premiumSessionPrefs.getLong("cloudnode_access_expires_at", 0L)
                     if (expiresAt > 0L) {
@@ -1358,7 +1366,7 @@ class MainActivity : ThemedActivity(),
                         } else {
                             "${minutes} мин"
                         }
-                        if (shouldShowRewardedAccessStats() && DataStore.serviceState == BaseService.State.Connected) {
+                        if (shouldShowCloudNodeAccessStats() && DataStore.serviceState == BaseService.State.Connected) {
                             cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$cloudNodeTrafficSummary"
                             cloudNodeHomeStats?.visibility = View.VISIBLE
                         } else {
@@ -1419,6 +1427,9 @@ class MainActivity : ThemedActivity(),
                     runOnUiThread {
                         cloudNodeHomeStats?.text =
                             "Сторонний VPN-профиль\nОстаток времени: $timeText\nТрафик учитывается по тарифу стороннего сервера"
+                        cloudNodeHomeStats?.visibility = if (
+                            DataStore.serviceState == BaseService.State.Connected
+                        ) View.VISIBLE else View.GONE
                     }
                 } else if (api.hasDeviceToken()) {
                     try {
@@ -1470,7 +1481,7 @@ class MainActivity : ThemedActivity(),
                                 "\nОсталось трафика: ${formatCloudNodeTraffic(remaining)}"
                         } else "Трафик: данные сервера недоступны"
                         val standardRewardedAccess = !premiumTracked && !adminLinked && !externalProfileActive
-                        val rewardedAccess = !premiumTracked && !externalProfileActive
+                        val cloudNodeAccess = !externalProfileActive
 
                         // The server session is authoritative. Restore the local marker
                         // if Android lost it while the rewarded session is still active.
@@ -1483,7 +1494,7 @@ class MainActivity : ThemedActivity(),
                         }
 
                         runOnUiThread {
-                            if (rewardedAccess && accessAvailable && remainingSeconds > 0L) {
+                            if (cloudNodeAccess && accessAvailable && remainingSeconds > 0L) {
                                 cloudNodeTrafficSummary = trafficText
                                 cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
                                 cloudNodeHomeStats?.visibility = if (
@@ -1587,7 +1598,7 @@ class MainActivity : ThemedActivity(),
             if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
             else android.graphics.Color.WHITE
         )
-        if (state != BaseService.State.Connected || !shouldShowRewardedAccessStats()) {
+        if (state != BaseService.State.Connected || !shouldShowCloudNodeAccessStats()) {
             cloudNodeHomeStats?.visibility = View.GONE
         }
         val connectTitle = cloudNodeHomeConnectButton?.getChildAt(0) as? TextView
