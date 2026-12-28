@@ -149,7 +149,15 @@ class MainActivity : ThemedActivity(),
 
         // Initialize Yandex Ads first; calculate the sticky size only after
         // the actual banner container has been laid out.
+        android.util.Log.i(
+            "CloudNodeAds",
+            "Yandex initialization requested: appId=20422645, sdk=8.8.1, bannerUnit=$BANNER_AD_UNIT_ID"
+        )
         YandexAds.initialize(this) {
+            android.util.Log.i(
+                "CloudNodeAds",
+                "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
+            )
             binding.bannerAdView.doOnLayout { _ ->
                 val banner = binding.bannerAdView
                 if (isFinishing || isDestroyed) {
@@ -162,6 +170,10 @@ class MainActivity : ThemedActivity(),
                 banner.setAdSize(BannerAdSize.sticky(this, adWidthDp))
                 banner.setBannerAdEventListener(object : BannerAdEventListener {
                     override fun onAdLoaded() {
+                        android.util.Log.i(
+                            "CloudNodeAds",
+                            "Banner loaded: unit=$BANNER_AD_UNIT_ID, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
+                        )
                         if (isFinishing || isDestroyed) {
                             banner.destroy()
                             return
@@ -186,16 +198,23 @@ class MainActivity : ThemedActivity(),
                     override fun onAdFailedToLoad(error: AdRequestError) {
                         android.util.Log.e(
                             "CloudNodeAds",
-                            "Banner load failed: ${error.code} — ${error.description}"
+                            "Banner load failed: unit=$BANNER_AD_UNIT_ID, code=${error.code}, description=${error.description}, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
                         )
                         banner.visibility = View.GONE
                     }
-                    override fun onAdClicked() {}
-                    override fun onImpression(impressionData: ImpressionData?) {}
+                    override fun onAdClicked() {
+                        android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
+                    }
+                    override fun onImpression(impressionData: ImpressionData?) {
+                        android.util.Log.i(
+                            "CloudNodeAds",
+                            "Banner impression: unit=$BANNER_AD_UNIT_ID, impressionData=$impressionData"
+                        )
+                    }
                 })
                 android.util.Log.i(
                     "CloudNodeAds",
-                    "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp"
+                    "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp, widthPx=$adWidthPx, viewHeightPx=${banner.height}, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}, density=${resources.displayMetrics.density}"
                 )
                 banner.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
             }
