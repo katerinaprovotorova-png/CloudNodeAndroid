@@ -229,6 +229,9 @@ class MainActivity : ThemedActivity(),
             changeState(BaseService.State.Idle)
         }
         connection.connect(this, this)
+        // Re-apply the last known service state immediately. The binder callback can
+        // arrive later, but the home screen must not wait for it to show "В сети".
+        changeState(DataStore.serviceState)
         DataStore.configurationStore.registerChangeListener(this)
         GroupManager.userInterface = GroupInterfaceAdapter(this)
 
@@ -1514,13 +1517,23 @@ class MainActivity : ThemedActivity(),
                             }
                         }
                     } catch (e: Exception) {
-                        android.util.Log.w("CloudNodeStats", "Не удалось обновить статус доступа", e)
+                        android.util.Log.w("CloudNodeStats", "Не удалось обновить статус доступа; сохраняем последние данные и повторяем запрос", e)
                         runOnUiThread {
-                            cloudNodeHomeStats?.visibility = View.GONE
+                            // A transient API/network error must not make valid statistics
+                            // disappear. Keep the last successful values on screen.
+                            if (DataStore.serviceState == BaseService.State.Connected &&
+                                shouldShowCloudNodeAccessStats()
+                            ) {
+                                if (cloudNodeHomeStats?.text.isNullOrBlank()) {
+                                    cloudNodeHomeStats?.text =
+                                        "Остаток времени: загружаем данные сервера…\nТрафик: загружаем данные сервера…"
+                                }
+                                cloudNodeHomeStats?.visibility = View.VISIBLE
+                            }
                         }
                     }
                 }
-                delay(5_000)
+                delay(2_000)
             }
         }
     }
@@ -1587,7 +1600,17 @@ class MainActivity : ThemedActivity(),
             if (state == BaseService.State.Connected) android.graphics.Color.rgb(76, 175, 80)
             else android.graphics.Color.WHITE
         )
-        if (state != BaseService.State.Connected || !shouldShowCloudNodeAccessStats()) {
+        if (state != BaseService.State.Connected) {
+            cloudNodeHomeStats?.visibility = View.GONE
+        } else if (shouldShowCloudNodeAccessStats()) {
+            // Show the statistics area immediately; the first server response will
+            // replace this placeholder with authoritative time and traffic values.
+            if (cloudNodeHomeStats?.text.isNullOrBlank()) {
+                cloudNodeHomeStats?.text =
+                    "Остаток времени: загружаем данные сервера…\nТрафик: загружаем данные сервера…"
+            }
+            cloudNodeHomeStats?.visibility = View.VISIBLE
+        } else {
             cloudNodeHomeStats?.visibility = View.GONE
         }
         val connectTitle = cloudNodeHomeConnectButton?.getChildAt(0) as? TextView
