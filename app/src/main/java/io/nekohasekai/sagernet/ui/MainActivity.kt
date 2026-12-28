@@ -1359,7 +1359,7 @@ class MainActivity : ThemedActivity(),
                             "${minutes} мин"
                         }
                         if (shouldShowRewardedAccessStats() && DataStore.serviceState == BaseService.State.Connected) {
-                            cloudNodeHomeStats?.text = "Бесплатно осталось: $timeText\n$cloudNodeTrafficSummary"
+                            cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$cloudNodeTrafficSummary"
                             cloudNodeHomeStats?.visibility = View.VISIBLE
                         } else {
                             cloudNodeHomeStats?.visibility = View.GONE
