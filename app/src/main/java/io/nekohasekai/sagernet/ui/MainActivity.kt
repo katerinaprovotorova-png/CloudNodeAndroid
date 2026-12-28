@@ -1468,11 +1468,15 @@ class MainActivity : ThemedActivity(),
                             if (minutes >= 60L) "${minutes / 60L} ч ${minutes % 60L} мин" else "${minutes} мин"
                         } else "Сеанс завершён"
 
-                        val trafficText = if (limit > 0L) {
-                            "Использовано: ${formatCloudNodeTraffic(used)} из ${formatCloudNodeTraffic(limit)}" +
-                                "\nОсталось трафика: ${formatCloudNodeTraffic(remaining)}"
-                        } else "Трафик: данные сервера недоступны"
                         val standardRewardedAccess = !premiumTracked && !adminLinked && !externalProfileActive
+                        val trafficText = if (limit > 0L) {
+                            if (standardRewardedAccess) {
+                                "Использовано: ${formatCloudNodeTraffic(used)} из ${formatCloudNodeTraffic(limit)}"
+                            } else {
+                                "Использовано: ${formatCloudNodeTraffic(used)} из ${formatCloudNodeTraffic(limit)}" +
+                                    "\nОсталось трафика: ${formatCloudNodeTraffic(remaining)}"
+                            }
+                        } else "Трафик: данные сервера недоступны"
                         val cloudNodeAccess = !externalProfileActive
 
                         // The server session is authoritative. Restore the local marker
@@ -1488,7 +1492,12 @@ class MainActivity : ThemedActivity(),
                         runOnUiThread {
                             if (cloudNodeAccess && accessAvailable && remainingSeconds > 0L) {
                                 cloudNodeTrafficSummary = trafficText
-                                cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
+                                val displayedTime = if (standardRewardedAccess) {
+                                    "Бесплатно осталось: $timeText"
+                                } else {
+                                    "Остаток времени: $timeText"
+                                }
+                                cloudNodeHomeStats?.text = "$displayedTime\n$trafficText"
                                 cloudNodeHomeStats?.visibility = if (
                                     DataStore.serviceState == BaseService.State.Connected
                                 ) View.VISIBLE else View.GONE
