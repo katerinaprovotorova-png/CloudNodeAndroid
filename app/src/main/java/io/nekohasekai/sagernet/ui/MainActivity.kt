@@ -31,7 +31,6 @@ import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
-import com.my.target.common.models.AdSize
 import com.my.target.ads.MyTargetView
 import com.my.target.common.models.IAdLoadingError
 import com.yandex.mobile.ads.banner.BannerAdEventListener
@@ -304,16 +303,15 @@ class MainActivity : ThemedActivity(),
         showBannerDiagnostic("VK: запрашиваем баннер…")
 
         android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
-        val vkBanner = MyTargetView(this)
+        val vkBanner = layoutInflater.inflate(
+            R.layout.view_vk_banner,
+            binding.coordinator,
+            false
+        ) as MyTargetView
         vkBannerAdView = vkBanner
-        vkBanner.setSlotId(VK_BANNER_SLOT_ID)
-        // VK block 2174548 is configured for the fixed 320x50 banner format.
-        vkBanner.setAdSize(AdSize.ADSIZE_320x50)
-        val bannerWidth = (320 * resources.displayMetrics.density).toInt()
-        val bannerHeight = (50 * resources.displayMetrics.density).toInt()
         vkBanner.layoutParams = CoordinatorLayout.LayoutParams(
-            bannerWidth,
-            bannerHeight
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         }
