@@ -1491,7 +1491,7 @@ class MainActivity : ThemedActivity(),
                                 ) View.VISIBLE else View.GONE
                             } else if (DataStore.serviceState == BaseService.State.Connected) {
                                 cloudNodeHomeStats?.text =
-                                    "Остаток времени: данные сервера недоступны\\nТрафик: данные сервера недоступны"
+                                    "Остаток времени: данные сервера недоступны\nТрафик: данные сервера недоступны"
                                 cloudNodeHomeStats?.visibility = View.VISIBLE
                             } else {
                                 cloudNodeHomeStats?.visibility = View.GONE
