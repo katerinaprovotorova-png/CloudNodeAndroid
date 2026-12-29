@@ -31,7 +31,7 @@ import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
-import com.my.target.ads.AdSize
+import com.my.target.common.models.AdSize
 import com.my.target.ads.MyTargetView
 import com.my.target.common.models.IAdLoadingError
 import com.yandex.mobile.ads.banner.BannerAdEventListener
