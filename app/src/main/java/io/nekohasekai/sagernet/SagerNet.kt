@@ -34,30 +34,8 @@ import moe.matsuri.nb4a.utils.JavaUtil
 import moe.matsuri.nb4a.utils.cleanWebview
 import java.io.File
 import androidx.work.Configuration as WorkConfiguration
-import com.my.tracker.MyTracker
-import ru.ok.tracer.CoreTracerConfiguration
-import ru.ok.tracer.HasTracerConfiguration
-import ru.ok.tracer.TracerConfiguration
-import ru.ok.tracer.crash.report.CrashFreeConfiguration
-import ru.ok.tracer.crash.report.CrashReportConfiguration
 
-class SagerNet : Application(),
-    WorkConfiguration.Provider,
-    HasTracerConfiguration {
-
-    override val tracerConfiguration: List<TracerConfiguration>
-        get() = listOf(
-            CoreTracerConfiguration.build {
-                setDebugUpload(BuildConfig.DEBUG)
-            },
-            CrashReportConfiguration.build {
-                setNativeEnabled(true)
-                setSendAnr(true)
-            },
-            CrashFreeConfiguration.build {
-                setEnabled(true)
-            },
-        )
+class SagerNet : Application(), WorkConfiguration.Provider {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -74,10 +52,6 @@ class SagerNet : Application(),
 
     override fun onCreate() {
         super.onCreate()
-
-        if (isMainProcess) {
-            MyTracker.initTracker(BuildConfig.MYTRACKER_SDK_KEY, this)
-        }
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
