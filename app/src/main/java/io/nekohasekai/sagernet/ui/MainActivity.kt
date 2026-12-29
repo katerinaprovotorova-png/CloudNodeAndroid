@@ -1690,8 +1690,6 @@ class MainActivity : ThemedActivity(),
             previousState != BaseService.State.Connected &&
             premiumSessionPrefs.getBoolean("api_session_active", false)
         ) {
-            if (cloudNodeRuStoreSdk == null) cloudNodeRuStoreSdk = CloudNodeRuStoreSdk(this)
-            cloudNodeRuStoreSdk?.onSuccessfulConnection()
         }
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
