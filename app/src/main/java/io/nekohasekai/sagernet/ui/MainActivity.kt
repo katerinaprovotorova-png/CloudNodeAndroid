@@ -32,6 +32,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import com.my.target.ads.MyTargetView
+import com.my.target.common.models.IAdLoadingError
 import com.yandex.mobile.ads.banner.BannerAdEventListener
 import com.yandex.mobile.ads.banner.BannerAdSize
 import com.yandex.mobile.ads.common.AdError
@@ -303,9 +304,9 @@ class MainActivity : ThemedActivity(),
                 android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
             }
 
-            override fun onNoAd(reason: String, myTargetView: MyTargetView) {
+            override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
                 myTargetView.visibility = View.GONE
-                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
+                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$adLoadingError")
             }
 
             override fun onShow(myTargetView: MyTargetView) {
