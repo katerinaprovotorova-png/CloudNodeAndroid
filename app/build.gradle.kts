@@ -134,6 +134,8 @@ dependencies {
     implementation("com.yandex.android:mobileads:8.8.1")
     // Direct VK banner SDK for the Yandex-failure fallback.
     implementation("com.my.target:mytarget-sdk:5.45.3")
+    // Yandex Mediation adapter for VK Ads block 2168217.
+    implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
 
     // MyTracker analytics SDK.
     implementation("com.my.tracker:mytracker-sdk:3.3.+")
