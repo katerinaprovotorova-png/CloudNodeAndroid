@@ -5,29 +5,18 @@ plugins {
     id("kotlin-android")
     id("com.google.devtools.ksp")
     id("kotlin-parcelize")
-    id("ru.ok.tracer") version "1.6.0"
 }
 
 // Явно указываем репозитории, чтобы библиотека гарантированно скачалась
 repositories {
     google()
     mavenCentral()
-    maven(url = "https://nexus-external.vkteam.ru/repository/maven-tracer-public-exposed")
     maven(url = "https://nexus-external.rustore.ru/repository/maven-rustore-exposed")
     maven(url = "https://ads.maven.yandex.net/")
 }
 
 setupApp()
 
-tracer {
-    create("defaultConfig") {
-        pluginToken = System.getenv("TRACER_PLUGIN_TOKEN") ?: ""
-        appToken = System.getenv("TRACER_APP_TOKEN") ?: ""
-        uploadMapping = true
-        uploadNativeSymbols = true
-        uploadRetryCount = 2
-    }
-}
 
 android {
     compileOptions {
@@ -72,7 +61,6 @@ android {
             .get()
         buildConfigField("String", "CLOUDNODE_BANNER_AD_UNIT_ID", "\"$cloudNodeBannerAdUnitId\"")
         buildConfigField("String", "CLOUDNODE_REWARDED_AD_UNIT_ID", "\"$cloudNodeRewardedAdUnitId\"")
-        buildConfigField("String", "MYTRACKER_SDK_KEY", "\"JGRkkopg0A/W2oleQtGH6t8+HmonGrxT/iug7w8tmFRoa1nJ7NLpG0Hfi+ZPIh3ejqG4NrwU6Wzk2Jb4Nw==\"")
     }
     
     packaging {
@@ -137,16 +125,7 @@ dependencies {
     // Yandex Mediation adapter for VK Ads block 2168217.
     implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
 
-    // MyTracker analytics SDK.
-    implementation("com.my.tracker:mytracker-sdk:3.3.+")
-
-    // Tracer: Java/Kotlin crashes, ANR, native crashes and crash-free metrics.
-    implementation(platform("ru.ok.tracer:tracer-platform:1.6.0"))
-    implementation("ru.ok.tracer:tracer-crash-report")
-    implementation("ru.ok.tracer:tracer-crash-report-native")
-
-    // RuStore in-app updates and ratings/reviews.
+    // RuStore in-app updates.
     implementation(platform("ru.rustore.sdk:bom:2026.12.01"))
     implementation("ru.rustore.sdk:appupdate")
-    implementation("ru.rustore.sdk:review")
 }
