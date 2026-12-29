@@ -1489,6 +1489,10 @@ class MainActivity : ThemedActivity(),
                                 cloudNodeHomeStats?.visibility = if (
                                     DataStore.serviceState == BaseService.State.Connected
                                 ) View.VISIBLE else View.GONE
+                            } else if (DataStore.serviceState == BaseService.State.Connected) {
+                                cloudNodeHomeStats?.text =
+                                    "Остаток времени: данные сервера недоступны\\nТрафик: данные сервера недоступны"
+                                cloudNodeHomeStats?.visibility = View.VISIBLE
                             } else {
                                 cloudNodeHomeStats?.visibility = View.GONE
                             }
@@ -1518,12 +1522,10 @@ class MainActivity : ThemedActivity(),
                         runOnUiThread {
                             // Keep the immediate placeholder or last successful server values
                             // visible during a temporary API/network failure.
-                            if (DataStore.serviceState == BaseService.State.Connected &&
-                                shouldShowCloudNodeAccessStats()
-                            ) {
+                            if (DataStore.serviceState == BaseService.State.Connected) {
                                 if (cloudNodeHomeStats?.text.isNullOrBlank()) {
                                     cloudNodeHomeStats?.text =
-                                        "Остаток времени: загружаем данные сервера…\\nТрафик: загружаем данные сервера…"
+                                        "Остаток времени: загружаем данные сервера…\nТрафик: загружаем данные сервера…"
                                 }
                                 cloudNodeHomeStats?.visibility = View.VISIBLE
                             }
@@ -1604,7 +1606,7 @@ class MainActivity : ThemedActivity(),
             // this placeholder with authoritative server values as soon as they arrive.
             if (cloudNodeHomeStats?.text.isNullOrBlank()) {
                 cloudNodeHomeStats?.text =
-                    "Остаток времени: загружаем данные сервера…\\nТрафик: загружаем данные сервера…"
+                    "Остаток времени: загружаем данные сервера…\nТрафик: загружаем данные сервера…"
             }
             cloudNodeHomeStats?.visibility = View.VISIBLE
         }
