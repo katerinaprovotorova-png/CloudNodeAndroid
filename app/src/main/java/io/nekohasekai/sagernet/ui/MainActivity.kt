@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.RemoteException
 import android.provider.Settings
 import android.util.Base64
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MenuItem
 import android.view.View
@@ -30,6 +31,7 @@ import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
+import com.my.target.ads.MyTargetView
 import com.yandex.mobile.ads.banner.BannerAdEventListener
 import com.yandex.mobile.ads.banner.BannerAdSize
 import com.yandex.mobile.ads.common.AdError
@@ -100,6 +102,8 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoading = false
     private var cloudNodeSessionStarting = false
     private var rewardedAdLoadError: String? = null
+    private var vkBannerAdView: MyTargetView? = null
+    private var vkBannerFallbackRequested = false
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
 
@@ -114,6 +118,7 @@ class MainActivity : ThemedActivity(),
     // Production Yandex ad units for CloudNode app 20422645.
     private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
+    private val VK_BANNER_SLOT_ID = 2174548
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -201,6 +206,7 @@ class MainActivity : ThemedActivity(),
                             "Banner load failed: unit=$BANNER_AD_UNIT_ID, code=${error.code}, description=${error.description}, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
                         )
                         banner.visibility = View.GONE
+                        loadVkBannerFallback()
                     }
                     override fun onAdClicked() {
                         android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
@@ -253,6 +259,65 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    // VK is used only when the Yandex banner request fails. The rewarded-ad
+    // flow remains Yandex-only and is intentionally not affected.
+    private fun loadVkBannerFallback() {
+        if (vkBannerFallbackRequested || isFinishing || isDestroyed) return
+        vkBannerFallbackRequested = true
+
+        android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID")
+        val vkBanner = MyTargetView(this)
+        vkBannerAdView = vkBanner
+        vkBanner.setSlotId(VK_BANNER_SLOT_ID)
+        vkBanner.setRefreshAd(false)
+        vkBanner.setListener(object : MyTargetView.MyTargetViewListener {
+            override fun onLoad(myTargetView: MyTargetView) {
+                if (isFinishing || isDestroyed) {
+                    myTargetView.destroy()
+                    return
+                }
+
+                val params = CoordinatorLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.BOTTOM
+                }
+                binding.coordinator.addView(myTargetView, params)
+                myTargetView.visibility = View.VISIBLE
+                myTargetView.post {
+                    myTargetView.requestLayout()
+                    myTargetView.bringToFront()
+                    val bannerHeight = myTargetView.height
+                    val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                    cloudNodeHomeView?.setPadding(
+                        cloudNodeHomeView?.paddingLeft ?: 0,
+                        cloudNodeHomeView?.paddingTop ?: 0,
+                        cloudNodeHomeView?.paddingRight ?: 0,
+                        bannerHeight + extraMargin
+                    )
+                    val statsParams = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
+                    statsParams.bottomMargin = bannerHeight + extraMargin
+                    binding.stats.layoutParams = statsParams
+                }
+                android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
+            }
+
+            override fun onNoAd(reason: String, myTargetView: MyTargetView) {
+                myTargetView.visibility = View.GONE
+                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
+            }
+
+            override fun onShow(myTargetView: MyTargetView) {
+                android.util.Log.i("CloudNodeAds", "VK banner impression/show: slotId=$VK_BANNER_SLOT_ID")
+            }
+
+            override fun onClick(myTargetView: MyTargetView) {
+                android.util.Log.i("CloudNodeAds", "VK banner clicked: slotId=$VK_BANNER_SLOT_ID")
+            }
+        })
+        vkBanner.load()
+    }
     // ================= ПРОВЕРКА PREMIUM ЧЕРЕЗ ИЗОЛИРОВАННЫЙ API =================
     private fun checkPaidStatus(onResult: (Boolean) -> Unit) {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1798,6 +1863,11 @@ class MainActivity : ThemedActivity(),
         rewardedAd = null
         rewardedAdLoader = null
         binding.bannerAdView.destroy()
+        vkBannerAdView?.let { banner ->
+            banner.destroy()
+            (banner.parent as? ViewGroup)?.removeView(banner)
+        }
+        vkBannerAdView = null
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
