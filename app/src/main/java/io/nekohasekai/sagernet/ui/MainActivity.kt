@@ -32,6 +32,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import com.my.target.ads.MyTargetView
+import com.my.target.common.MyTargetManager
 import com.my.target.common.models.IAdLoadingError
 import com.yandex.mobile.ads.banner.BannerAdEventListener
 import com.yandex.mobile.ads.banner.BannerAdSize
@@ -303,6 +304,9 @@ class MainActivity : ThemedActivity(),
         showBannerDiagnostic("VK: запрашиваем баннер…")
 
         android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
+        // Enable VK SDK verbose diagnostics for this isolated banner investigation.
+        MyTargetManager.setDebugMode(true)
+        android.util.Log.i("CloudNodeAds", "VK SDK debug mode enabled; slotId=$VK_BANNER_SLOT_ID")
         val vkBanner = layoutInflater.inflate(
             R.layout.view_vk_banner,
             binding.coordinator,
