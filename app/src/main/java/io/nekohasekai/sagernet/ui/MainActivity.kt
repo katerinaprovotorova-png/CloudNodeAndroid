@@ -306,6 +306,13 @@ class MainActivity : ThemedActivity(),
         val vkBanner = MyTargetView(this)
         vkBannerAdView = vkBanner
         vkBanner.setSlotId(VK_BANNER_SLOT_ID)
+        // VK requires layout params to be assigned before load().
+        vkBanner.layoutParams = CoordinatorLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.BOTTOM
+        }
         vkBanner.setRefreshAd(false)
         vkBanner.setListener(object : MyTargetView.MyTargetViewListener {
             override fun onLoad(myTargetView: MyTargetView) {
@@ -314,13 +321,7 @@ class MainActivity : ThemedActivity(),
                     return
                 }
 
-                val params = CoordinatorLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = Gravity.BOTTOM
-                }
-                binding.coordinator.addView(myTargetView, params)
+                binding.coordinator.addView(myTargetView)
                 myTargetView.visibility = View.VISIBLE
                 myTargetView.post {
                     myTargetView.requestLayout()
