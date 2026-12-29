@@ -4,6 +4,7 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -106,6 +107,8 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoadError: String? = null
     private var vkBannerAdView: MyTargetView? = null
     private var vkBannerFallbackRequested = false
+    private var vkBannerFallbackReason: String = "не указан"
+    private var vkBannerLastDiagnostic: String = "Диагностика VK пока не собрана."
     private var yandexBannerLoaded = false
     private var bannerFallbackTimeoutJob: Job? = null
     private var bannerDiagnosticSnackbar: Snackbar? = null
@@ -285,6 +288,22 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    private fun showVkBannerDiagnosticDialog() {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Диагностика VK")
+            .setMessage(vkBannerLastDiagnostic)
+            .setPositiveButton("Скопировать") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText("CloudNode VK diagnostics", vkBannerLastDiagnostic)
+                )
+                snackbar("Диагностика VK скопирована. Пришлите мне этот текст.").show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
     private fun showBannerDiagnostic(message: String, duration: Int = Snackbar.LENGTH_INDEFINITE) {
         if (isFinishing || isDestroyed) return
         val snackbar = bannerDiagnosticSnackbar
@@ -299,6 +318,7 @@ class MainActivity : ThemedActivity(),
     private fun loadVkBannerFallback(reason: String) {
         if (vkBannerFallbackRequested || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
+        vkBannerFallbackReason = reason
         bannerFallbackTimeoutJob?.cancel()
         binding.bannerAdView.visibility = View.GONE
         showBannerDiagnostic("VK: запрашиваем баннер…")
@@ -350,8 +370,28 @@ class MainActivity : ThemedActivity(),
 
             override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
                 myTargetView.visibility = View.GONE
-                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$adLoadingError")
-                showBannerDiagnostic("VK: реклама не выдана ($adLoadingError)")
+                val errorText = adLoadingError.toString()
+                vkBannerLastDiagnostic = buildString {
+                    appendLine("CloudNode — диагностика прямого баннера VK")
+                    appendLine("Время ответа: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date())}")
+                    appendLine("Версия приложения: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                    appendLine("VK Ads SDK: 5.45.3")
+                    appendLine("VK slot ID: $VK_BANNER_SLOT_ID")
+                    appendLine("Формат: banner_320x50")
+                    appendLine("Причина перехода на VK: $vkBannerFallbackReason")
+                    appendLine("Полный onNoAd: $errorText")
+                    appendLine("Размер View: ${myTargetView.width}x${myTargetView.height} px")
+                    appendLine("View attached: ${myTargetView.isAttachedToWindow}")
+                    appendLine("View visibility: ${myTargetView.visibility}")
+                    appendLine("Refresh: false")
+                    appendLine("VK SDK debug mode: enabled")
+                }
+                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$errorText")
+                showBannerDiagnostic("VK: реклама не выдана. Откройте диагностику.")
+                bannerDiagnosticSnackbar?.setAction("Диагностика VK") {
+                    showVkBannerDiagnosticDialog()
+                }
             }
 
             override fun onShow(myTargetView: MyTargetView) {
