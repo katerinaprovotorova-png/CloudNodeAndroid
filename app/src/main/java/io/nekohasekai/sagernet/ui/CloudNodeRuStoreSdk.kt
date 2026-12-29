@@ -10,11 +10,9 @@ import ru.rustore.sdk.appupdate.model.AppUpdateOptions
 import ru.rustore.sdk.appupdate.model.AppUpdateType
 import ru.rustore.sdk.appupdate.model.InstallStatus
 import ru.rustore.sdk.appupdate.model.UpdateAvailability
-import ru.rustore.sdk.review.RuStoreReviewManager
-import ru.rustore.sdk.review.RuStoreReviewManagerFactory
 
 /**
- * Isolated integration for RuStore in-app updates and ratings.
+ * Isolated integration for RuStore in-app updates.
  * It does not participate in VPN, CloudNode API, or advertising flows.
  */
 class CloudNodeRuStoreSdk(private val activity: Activity) {
@@ -22,10 +20,6 @@ class CloudNodeRuStoreSdk(private val activity: Activity) {
     private val updateManager: RuStoreAppUpdateManager by lazy {
         RuStoreAppUpdateManagerFactory.create(activity.applicationContext)
     }
-    private val reviewManager: RuStoreReviewManager by lazy {
-        RuStoreReviewManagerFactory.create(activity.applicationContext)
-    }
-
     private var updateCheckStarted = false
     private var updateListenerRegistered = false
     private var updateCompletionStarted = false
@@ -84,48 +78,6 @@ class CloudNodeRuStoreSdk(private val activity: Activity) {
         }
     }
 
-    /**
-     * Ask for a review only after the user has successfully connected five times.
-     * RuStore itself decides whether the review form is eligible to be displayed.
-     */
-    fun onSuccessfulConnection() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            activity.isFinishing || activity.isDestroyed
-        ) return
-
-        val prefs = activity.getSharedPreferences(REVIEW_PREFS, Activity.MODE_PRIVATE)
-        val successfulConnections = prefs.getInt(KEY_SUCCESSFUL_CONNECTIONS, 0) + 1
-        if (successfulConnections < REVIEW_CONNECTION_THRESHOLD) {
-            prefs.edit().putInt(KEY_SUCCESSFUL_CONNECTIONS, successfulConnections).apply()
-            return
-        }
-
-        val now = System.currentTimeMillis()
-        val lastAttempt = prefs.getLong(KEY_LAST_REVIEW_ATTEMPT, 0L)
-        if (now - lastAttempt < REVIEW_COOLDOWN_MS) {
-            prefs.edit().putInt(KEY_SUCCESSFUL_CONNECTIONS, successfulConnections).apply()
-            return
-        }
-
-        prefs.edit()
-            .putInt(KEY_SUCCESSFUL_CONNECTIONS, 0)
-            .putLong(KEY_LAST_REVIEW_ATTEMPT, now)
-            .apply()
-
-        reviewManager.requestReviewFlow()
-            .addOnSuccessListener { reviewInfo ->
-                if (!activity.isFinishing && !activity.isDestroyed) {
-                    reviewManager.launchReviewFlow(reviewInfo)
-                        .addOnFailureListener { error ->
-                            Log.i(TAG, "RuStore review flow was not displayed", error)
-                        }
-                }
-            }
-            .addOnFailureListener { error ->
-                Log.i(TAG, "RuStore review request is not available", error)
-            }
-    }
-
     fun destroy() {
         if (updateListenerRegistered) {
             updateManager.unregisterListener(installStateListener)
@@ -135,10 +87,5 @@ class CloudNodeRuStoreSdk(private val activity: Activity) {
 
     private companion object {
         const val TAG = "CloudNodeRuStore"
-        const val REVIEW_PREFS = "cloudnode_rustore_review"
-        const val KEY_SUCCESSFUL_CONNECTIONS = "successful_connections"
-        const val KEY_LAST_REVIEW_ATTEMPT = "last_review_attempt"
-        const val REVIEW_CONNECTION_THRESHOLD = 5
-        const val REVIEW_COOLDOWN_MS = 90L * 24L * 60L * 60L * 1000L
     }
 }
