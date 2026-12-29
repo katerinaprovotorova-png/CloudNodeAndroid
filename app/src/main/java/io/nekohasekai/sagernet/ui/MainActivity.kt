@@ -105,6 +105,9 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoadError: String? = null
     private var vkBannerAdView: MyTargetView? = null
     private var vkBannerFallbackRequested = false
+    private var yandexBannerLoaded = false
+    private var bannerFallbackTimeoutJob: Job? = null
+    private var bannerDiagnosticSnackbar: Snackbar? = null
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
 
@@ -153,8 +156,16 @@ class MainActivity : ThemedActivity(),
         setContentView(binding.root)
         handleCloudNodeShortcut(intent)
 
-        // Initialize Yandex Ads first; calculate the sticky size only after
-        // the actual banner container has been laid out.
+        // Initialize Yandex Ads first; fall back to VK if the banner path does not respond.
+        showBannerDiagnostic("Баннер: инициализация Яндекса…")
+        bannerFallbackTimeoutJob = lifecycleScope.launch {
+            delay(8_000)
+            if (!isFinishing && !isDestroyed && !yandexBannerLoaded && !vkBannerFallbackRequested) {
+                showBannerDiagnostic("Яндекс: нет ответа за 8 секунд. Запускаем VK…")
+                binding.bannerAdView.visibility = View.GONE
+                loadVkBannerFallback("тайм-аут Яндекса — 8 секунд")
+            }
+        }
         android.util.Log.i(
             "CloudNodeAds",
             "Yandex initialization requested: appId=20422645, sdk=8.8.1, bannerUnit=$BANNER_AD_UNIT_ID"
@@ -164,7 +175,9 @@ class MainActivity : ThemedActivity(),
                 "CloudNodeAds",
                 "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
             )
-            binding.bannerAdView.doOnLayout { _ ->
+            if (vkBannerFallbackRequested) {
+                showBannerDiagnostic("Яндекс ответил с задержкой; оставляем VK")
+            } else binding.bannerAdView.doOnLayout { _ ->
                 val banner = binding.bannerAdView
                 if (isFinishing || isDestroyed) {
                     banner.destroy()
@@ -176,6 +189,15 @@ class MainActivity : ThemedActivity(),
                 banner.setAdSize(BannerAdSize.sticky(this, adWidthDp))
                 banner.setBannerAdEventListener(object : BannerAdEventListener {
                     override fun onAdLoaded() {
+                        if (vkBannerFallbackRequested) {
+                            banner.visibility = View.GONE
+                            banner.destroy()
+                            showBannerDiagnostic("Яндекс ответил поздно; оставляем VK", Snackbar.LENGTH_SHORT)
+                            return
+                        }
+                        yandexBannerLoaded = true
+                        bannerFallbackTimeoutJob?.cancel()
+                        showBannerDiagnostic("Яндекс: баннер загружен", Snackbar.LENGTH_SHORT)
                         android.util.Log.i(
                             "CloudNodeAds",
                             "Banner loaded: unit=$BANNER_AD_UNIT_ID, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
@@ -206,8 +228,10 @@ class MainActivity : ThemedActivity(),
                             "CloudNodeAds",
                             "Banner load failed: unit=$BANNER_AD_UNIT_ID, code=${error.code}, description=${error.description}, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
                         )
+                        bannerFallbackTimeoutJob?.cancel()
                         banner.visibility = View.GONE
-                        loadVkBannerFallback()
+                        showBannerDiagnostic("Яндекс: ошибка ${error.code}. Запускаем VK…")
+                        loadVkBannerFallback("ошибка Яндекса ${error.code}")
                     }
                     override fun onAdClicked() {
                         android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
@@ -260,13 +284,25 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    // VK is used only when the Yandex banner request fails. The rewarded-ad
+    private fun showBannerDiagnostic(message: String, duration: Int = Snackbar.LENGTH_INDEFINITE) {
+        if (isFinishing || isDestroyed) return
+        val snackbar = bannerDiagnosticSnackbar
+            ?: Snackbar.make(binding.coordinator, message, duration).also { bannerDiagnosticSnackbar = it }
+        snackbar.setText(message)
+        snackbar.duration = duration
+        snackbar.show()
+    }
+
+    // VK is used only when the Yandex banner request fails or times out. The rewarded-ad
     // flow remains Yandex-only and is intentionally not affected.
-    private fun loadVkBannerFallback() {
+    private fun loadVkBannerFallback(reason: String) {
         if (vkBannerFallbackRequested || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
+        bannerFallbackTimeoutJob?.cancel()
+        binding.bannerAdView.visibility = View.GONE
+        showBannerDiagnostic("VK: запрашиваем баннер…")
 
-        android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID")
+        android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
         val vkBanner = MyTargetView(this)
         vkBannerAdView = vkBanner
         vkBanner.setSlotId(VK_BANNER_SLOT_ID)
@@ -302,11 +338,13 @@ class MainActivity : ThemedActivity(),
                     binding.stats.layoutParams = statsParams
                 }
                 android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
+                showBannerDiagnostic("VK: баннер загружен", Snackbar.LENGTH_SHORT)
             }
 
             override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
                 myTargetView.visibility = View.GONE
                 android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$adLoadingError")
+                showBannerDiagnostic("VK: реклама не выдана ($adLoadingError)")
             }
 
             override fun onShow(myTargetView: MyTargetView) {
@@ -1855,6 +1893,8 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        bannerFallbackTimeoutJob?.cancel()
+        bannerDiagnosticSnackbar?.dismiss()
         super.onDestroy()
         cloudNodeRuStoreSdk?.destroy()
         GroupManager.userInterface = null
