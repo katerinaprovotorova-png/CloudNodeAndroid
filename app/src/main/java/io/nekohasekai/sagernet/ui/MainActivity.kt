@@ -180,16 +180,9 @@ class MainActivity : ThemedActivity(),
         setContentView(binding.root)
         handleCloudNodeShortcut(intent)
 
-        // Yandex is primary. If it has not returned a banner within 1 second,
-        // begin the direct VK fallback sequence.
+        // Keep the Yandex view measured but invisible until an ad is actually loaded.
+        // The 1-second VK fallback timer starts only after the Yandex banner request begins.
         binding.bannerAdView.visibility = View.INVISIBLE
-        bannerFallbackTimeoutJob = lifecycleScope.launch {
-            delay(1_000)
-            if (!isFinishing && !isDestroyed && !yandexBannerLoaded && !vkBannerFallbackRequested) {
-                binding.bannerAdView.visibility = View.GONE
-                loadVkBannerFallback("тайм-аут Яндекса — 1 секунда")
-            }
-        }
         android.util.Log.i(
             "CloudNodeAds",
             "Yandex initialization requested: appId=20422645, sdk=8.8.1, bannerUnit=$BANNER_AD_UNIT_ID"
@@ -270,6 +263,14 @@ class MainActivity : ThemedActivity(),
                     "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp, widthPx=$adWidthPx, viewHeightPx=${banner.height}, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}, density=${resources.displayMetrics.density}"
                 )
                 banner.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                bannerFallbackTimeoutJob?.cancel()
+                bannerFallbackTimeoutJob = lifecycleScope.launch {
+                    delay(1_000)
+                    if (!isFinishing && !isDestroyed && !yandexBannerLoaded && !vkBannerFallbackRequested) {
+                        banner.visibility = View.GONE
+                        loadVkBannerFallback("тайм-аут ответа баннера Яндекса — 1 секунда")
+                    }
+                }
             }
             loadRewardedAd()
         }
