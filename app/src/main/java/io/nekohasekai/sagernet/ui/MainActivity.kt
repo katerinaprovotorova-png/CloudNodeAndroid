@@ -151,7 +151,9 @@ class MainActivity : ThemedActivity(),
         navigation.menu.findItem(R.id.nav_settings)?.isVisible = false
 
         showCloudNodeHome()
-        binding.bannerAdView.visibility = View.GONE
+        // INVISIBLE keeps the banner in the layout pass so Yandex doOnLayout runs;
+        // GONE can prevent the initial request after Activity recreation.
+        binding.bannerAdView.visibility = View.INVISIBLE
         onBackPressedDispatcher.addCallback {
             if (binding.fragmentHolder.visibility == View.VISIBLE) {
                 showCloudNodeHome()
@@ -275,11 +277,9 @@ class MainActivity : ThemedActivity(),
 
         // Keep the live VPN state while the Activity is recreated (for example,
         // after screen rotation). The service callback will provide the actual state.
-        if (DataStore.serviceState != BaseService.State.Connected &&
-            DataStore.serviceState != BaseService.State.Connecting
-        ) {
-            changeState(BaseService.State.Idle)
-        }
+        // Rebind the current service state to the newly inflated home views immediately.
+        // The service callback and stats polling will continue to refresh authoritative state.
+        changeState(DataStore.serviceState)
         connection.connect(this, this)
         DataStore.configurationStore.registerChangeListener(this)
         GroupManager.userInterface = GroupInterfaceAdapter(this)
