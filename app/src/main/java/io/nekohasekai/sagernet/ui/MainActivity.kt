@@ -269,9 +269,6 @@ class MainActivity : ThemedActivity(),
                         )
                         banner.visibility = View.GONE
                         showBannerDiagnostic("Яндекс: ошибка ${error.code}; ожидаем ответ VK…")
-                        bannerDiagnosticSnackbar?.setAction("Диагностика Яндекса") {
-                            showYandexBannerDiagnosticDialog()
-                        }
                     }
                     override fun onAdClicked() {
                         android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
@@ -347,6 +344,18 @@ class MainActivity : ThemedActivity(),
             .show()
     }
 
+    private fun showBannerDiagnosticsDialog() {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Диагностика баннеров")
+            .setItems(arrayOf("Яндекс", "VK")) { _, which ->
+                if (which == 0) showYandexBannerDiagnosticDialog()
+                else showVkBannerDiagnosticDialog()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
     private fun showVkBannerDiagnosticDialog() {
         if (isFinishing || isDestroyed) return
         MaterialAlertDialogBuilder(this)
@@ -369,6 +378,8 @@ class MainActivity : ThemedActivity(),
             ?: Snackbar.make(binding.coordinator, message, duration).also { bannerDiagnosticSnackbar = it }
         snackbar.setText(message)
         snackbar.duration = duration
+        // Keep both network reports reachable; either SDK failure may update this snackbar.
+        snackbar.setAction("Диагностика") { showBannerDiagnosticsDialog() }
         snackbar.show()
     }
 
@@ -453,9 +464,6 @@ class MainActivity : ThemedActivity(),
                 }
                 android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$errorText")
                 showBannerDiagnostic(if (bannerWinner == null) "VK: реклама не выдана; Яндекс ещё загружается." else "VK: поздний отказ после выбора $bannerWinner")
-                bannerDiagnosticSnackbar?.setAction("Диагностика VK") {
-                    showVkBannerDiagnosticDialog()
-                }
             }
 
             override fun onShow(myTargetView: MyTargetView) {
