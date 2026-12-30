@@ -109,6 +109,14 @@ class MainActivity : ThemedActivity(),
     private var vkBannerRequestStarted = false
     private var bannerWinner: String? = null
     private var yandexBannerLoaded = false
+    private var yandexSdkInitState = "не запускалась"
+    private var yandexSdkInitDurationMs: Long? = null
+    private var yandexBannerState = "ожидает загрузки"
+    private var yandexBannerErrorCode: Int? = null
+    private var yandexBannerErrorDescription: String? = null
+    private var yandexBannerLoadStartedAt = 0L
+    private var yandexBannerLoadDurationMs: Long? = null
+    private var yandexBannerViewSize = "ещё не создан"
     private var bannerFallbackTimeoutJob: Job? = null
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
@@ -166,11 +174,15 @@ class MainActivity : ThemedActivity(),
                 android.util.Log.w("CloudNodeAds", "No banner winner after 8 seconds; both requests remain independent")
             }
         }
+        yandexSdkInitState = "инициализация запущена"
+        val yandexInitStartedAt = System.currentTimeMillis()
         android.util.Log.i(
             "CloudNodeAds",
             "Yandex initialization requested: appId=20422645, sdk=8.8.1, bannerUnit=$BANNER_AD_UNIT_ID"
         )
         YandexAds.initialize(this) {
+            yandexSdkInitState = "инициализирован"
+            yandexSdkInitDurationMs = System.currentTimeMillis() - yandexInitStartedAt
             android.util.Log.i(
                 "CloudNodeAds",
                 "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
@@ -185,8 +197,15 @@ class MainActivity : ThemedActivity(),
                     ?: resources.displayMetrics.widthPixels
                 val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
                 banner.setAdSize(BannerAdSize.sticky(this, adWidthDp))
+                yandexBannerState = "запрос отправлен"
+                yandexBannerLoadStartedAt = System.currentTimeMillis()
+                yandexBannerViewSize = "${banner.width}x${banner.height}px; widthDp=$adWidthDp"
                 banner.setBannerAdEventListener(object : BannerAdEventListener {
                     override fun onAdLoaded() {
+                        yandexBannerState = "загружен"
+                        yandexBannerErrorCode = null
+                        yandexBannerErrorDescription = null
+                        yandexBannerLoadDurationMs = System.currentTimeMillis() - yandexBannerLoadStartedAt
                         if (bannerWinner != null) {
                             banner.visibility = View.GONE
                             banner.destroy()
@@ -224,6 +243,10 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                     override fun onAdFailedToLoad(error: AdRequestError) {
+                        yandexBannerState = "ошибка загрузки"
+                        yandexBannerErrorCode = error.code
+                        yandexBannerErrorDescription = error.description
+                        yandexBannerLoadDurationMs = System.currentTimeMillis() - yandexBannerLoadStartedAt
                         android.util.Log.e(
                             "CloudNodeAds",
                             "Banner load failed: unit=$BANNER_AD_UNIT_ID, code=${error.code}, description=${error.description}, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
@@ -1131,6 +1154,34 @@ class MainActivity : ThemedActivity(),
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
 
+    private fun showYandexBannerDiagnostics() {
+        val details = buildString {
+            appendLine("CloudNode — диагностика Яндекс Баннера")
+            appendLine("Дата: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
+            appendLine("Приложение: ${BuildConfig.APPLICATION_ID}")
+            appendLine("Yandex App ID: 20422645")
+            appendLine("Yandex SDK: 8.8.1")
+            appendLine("Banner Unit ID: $BANNER_AD_UNIT_ID")
+            appendLine("SDK инициализация: $yandexSdkInitState")
+            appendLine("Время инициализации: ${yandexSdkInitDurationMs?.let { "$it мс" } ?: "нет данных"}")
+            appendLine("Состояние баннера: $yandexBannerState")
+            appendLine("Время загрузки: ${yandexBannerLoadDurationMs?.let { "$it мс" } ?: "нет данных"}")
+            appendLine("Размер View: $yandexBannerViewSize")
+            appendLine("Ошибка: ${yandexBannerErrorCode?.let { "код $it" } ?: "нет зарегистрированной ошибки"}")
+            appendLine("Описание: ${yandexBannerErrorDescription ?: "—"}")
+            appendLine("Победитель рекламного слота: ${bannerWinner ?: "пока нет"}")
+            appendLine("VK fallback запущен: $vkBannerRequestStarted")
+            appendLine("VK слот: $VK_BANNER_SLOT_ID")
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("CloudNode Yandex banner diagnostics", details))
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Диагностика Яндекс Баннера")
+            .setMessage(details + "\n\nДиагностика скопирована в буфер обмена.")
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
     private fun showCloudNodeHome() {
         binding.fragmentHolder.visibility = View.GONE
         if (cloudNodeHomeView == null) {
@@ -1247,6 +1298,11 @@ class MainActivity : ThemedActivity(),
             })
             page.addView(donateButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { bottomMargin = dp(8) })
+            page.addView(actionButton("Диагностика рекламы (Яндекс)", {
+                showYandexBannerDiagnostics()
+            }), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
             ))
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
@@ -1563,9 +1619,13 @@ class MainActivity : ThemedActivity(),
                             if (minutes >= 60L) "${minutes / 60L} ч ${minutes % 60L} мин" else "${minutes} мин"
                         } else "Сеанс завершён"
 
+                        val trafficLimitLabel = if (limit >= 5L * 1024L * 1024L * 1024L) {
+                            "5 ГБ"
+                        } else {
+                            formatCloudNodeTraffic(limit)
+                        }
                         val trafficText = if (limit > 0L) {
-                            "Использовано: ${formatCloudNodeTraffic(used)} из ${formatCloudNodeTraffic(limit)}" +
-                                "\nОсталось трафика: ${formatCloudNodeTraffic(remaining)}"
+                            "Использовано: ${formatCloudNodeTraffic(used)} из $trafficLimitLabel"
                         } else "Трафик: данные сервера недоступны"
                         val standardRewardedAccess = !premiumTracked && !adminLinked && !externalProfileActive
                         val cloudNodeAccess = !externalProfileActive
