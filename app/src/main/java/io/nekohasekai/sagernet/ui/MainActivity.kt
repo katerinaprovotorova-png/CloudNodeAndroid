@@ -198,7 +198,7 @@ class MainActivity : ThemedActivity(),
                 val adWidthPx = banner.width.takeIf { it > 0 }
                     ?: resources.displayMetrics.widthPixels
                 val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
-                banner.setAdSize(BannerAdSize.sticky(this, adWidthDp))
+                banner.setAdSize(BannerAdSize.fixedSize(320))
                 yandexBannerState = "запрос отправлен"
                 yandexBannerLoadStartedAt = System.currentTimeMillis()
                 yandexBannerViewSize = "${banner.width}x${banner.height}px; widthDp=$adWidthDp"
