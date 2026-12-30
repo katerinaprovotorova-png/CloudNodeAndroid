@@ -1040,8 +1040,6 @@ class MainActivity : ThemedActivity(),
                     premiumSessionPrefs.edit()
                         .putBoolean("api_session_connect_requested", true)
                         .apply()
-                    snackbar("Сеть найдена. Подключаем...")
-                        .show()
                     connect.launch(null)
                 }
             } catch (e: Exception) {
