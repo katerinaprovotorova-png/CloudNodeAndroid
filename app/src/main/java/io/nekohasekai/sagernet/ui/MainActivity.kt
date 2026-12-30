@@ -958,7 +958,7 @@ class MainActivity : ThemedActivity(),
             return
         }
         if (cloudNodeSessionStarting) {
-            snackbar("Запрос на подключение уже выполняется. Подождите.").show()
+            // Ignore duplicate taps silently; connection state remains visible on the main screen.
             return
         }
         cloudNodeSessionStarting = true
