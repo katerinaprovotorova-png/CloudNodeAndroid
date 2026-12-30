@@ -138,15 +138,9 @@ class MainActivity : ThemedActivity(),
     private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
     private fun vkBannerSlots(): List<VkBannerSlot> {
-        val wideScreen = resources.configuration.screenWidthDp >= 600
         return listOf(
             VkBannerSlot(2174548, MyTargetView.AdSize.ADSIZE_300x250, "300x250"),
-            VkBannerSlot(
-                2177689,
-                if (wideScreen) MyTargetView.AdSize.ADSIZE_728x90
-                else MyTargetView.AdSize.ADSIZE_300x250,
-                if (wideScreen) "728x90" else "300x250"
-            ),
+            VkBannerSlot(2177689, MyTargetView.AdSize.ADSIZE_728x90, "728x90"),
             VkBannerSlot(2176428, MyTargetView.AdSize.ADSIZE_320x50, "320x50")
         )
     }
