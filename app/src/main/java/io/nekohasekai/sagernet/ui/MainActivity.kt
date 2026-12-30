@@ -31,7 +31,6 @@ import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
-import com.my.target.ads.AdSize
 import com.my.target.ads.MyTargetView
 import com.my.target.ads.RewardedAd as VkRewardedAd
 import com.my.target.common.models.IAdLoadingError
@@ -121,7 +120,7 @@ class MainActivity : ThemedActivity(),
     private var yandexBannerLoaded = false
     private var bannerFallbackTimeoutJob: Job? = null
 
-    private data class VkBannerSlot(val id: Int, val adSize: AdSize, val format: String)
+    private data class VkBannerSlot(val id: Int, val adSize: MyTargetView.AdSize, val format: String)
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
 
@@ -137,14 +136,14 @@ class MainActivity : ThemedActivity(),
     private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
     private val VK_BANNER_SLOTS = listOf(
-        VkBannerSlot(2174548, AdSize.ADSIZE_300x250, "300x250"),
+        VkBannerSlot(2174548, MyTargetView.AdSize.ADSIZE_300x250, "300x250"),
         VkBannerSlot(
             2177689,
-            if (resources.configuration.screenWidthDp >= 600) AdSize.ADSIZE_728x90
-            else AdSize.ADSIZE_300x250,
+            if (resources.configuration.screenWidthDp >= 600) MyTargetView.AdSize.ADSIZE_728x90
+            else MyTargetView.AdSize.ADSIZE_300x250,
             if (resources.configuration.screenWidthDp >= 600) "728x90" else "300x250"
         ),
-        VkBannerSlot(2176428, AdSize.ADSIZE_320x50, "320x50")
+        VkBannerSlot(2176428, MyTargetView.AdSize.ADSIZE_320x50, "320x50")
     )
     private val VK_REWARDED_SLOT_ID = 2177692
 
