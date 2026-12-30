@@ -284,7 +284,6 @@ class MainActivity : ThemedActivity(),
             onNewIntent(intent)
         }
 
-        }
 
         if (isPreview) {
             MaterialAlertDialogBuilder(this)
