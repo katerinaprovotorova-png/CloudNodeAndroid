@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.RemoteException
 import android.provider.Settings
@@ -496,8 +495,6 @@ class MainActivity : ThemedActivity(),
                 }
             } catch (e: Exception) {
                 android.util.Log.e("CloudNodeConnect", "Admin-link reward preparation failed", e)
-                runOnUiThread {
-                }
             }
         }
     }
@@ -642,8 +639,7 @@ class MainActivity : ThemedActivity(),
                     refreshAdminLinkUi()
                 }
             } catch (e: Exception) {
-                runOnUiThread {
-                }
+                android.util.Log.e("CloudNodeConnect", "External profile activation failed", e)
             }
         }
     }
@@ -1310,12 +1306,7 @@ class MainActivity : ThemedActivity(),
             } catch (e: Exception) {
                 // A definitive 404 means the CloudNode profile was not found.
                 // Never fall back to importing a CloudNode link as an external profile.
-                val isNotFound = e.message?.contains("HTTP 404") == true
-                runOnUiThread {
-                    if (isNotFound) {
-                    } else {
-                    }
-                }
+                android.util.Log.e("CloudNodeLink", "CloudNode profile validation failed", e)
             }
         }
     }
@@ -1363,6 +1354,7 @@ class MainActivity : ThemedActivity(),
                     cloudNodeHomeStats?.text = "Остаток времени: —\nИспользовано: —\nОсталось трафика: —"
                 }
             } catch (e: Exception) {
+                android.util.Log.e("CloudNodeLink", "Failed to remove linked profile", e)
             }
         }
     }
