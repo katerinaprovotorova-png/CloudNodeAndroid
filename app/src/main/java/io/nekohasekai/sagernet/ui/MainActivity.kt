@@ -190,7 +190,7 @@ class MainActivity : ThemedActivity(),
         bannerFallbackTimeoutJob = lifecycleScope.launch {
             delay(1_000)
             if (!isFinishing && !isDestroyed && !yandexBannerLoaded && !vkBannerLoaded && !vkBannerFallbackRequested) {
-                binding.bannerAdView.visibility = View.GONE
+                binding.bannerAdView.visibility = View.INVISIBLE
                 loadVkBannerFallback("тайм-аут инициализации/загрузки Яндекса — 1 секунда")
             }
         }
@@ -324,7 +324,7 @@ class MainActivity : ThemedActivity(),
         if (vkBannerFallbackRequested || yandexBannerLoaded || vkBannerLoaded || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
         bannerFallbackTimeoutJob?.cancel()
-        binding.bannerAdView.visibility = View.GONE
+        binding.bannerAdView.visibility = View.INVISIBLE
         android.util.Log.i(
             "CloudNodeAds",
             "VK banner fallback sequence started: slots=${vkBannerSlots().joinToString { it.id.toString() }}, reason=$reason"
