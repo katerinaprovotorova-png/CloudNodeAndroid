@@ -31,6 +31,7 @@ import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
+import com.my.target.ads.AdSize
 import com.my.target.ads.MyTargetView
 import com.my.target.ads.RewardedAd as VkRewardedAd
 import com.my.target.common.models.IAdLoadingError
@@ -116,8 +117,11 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoadError: String? = null
     private var vkBannerAdView: MyTargetView? = null
     private var vkBannerFallbackRequested = false
+    private var vkBannerRetryJob: Job? = null
     private var yandexBannerLoaded = false
     private var bannerFallbackTimeoutJob: Job? = null
+
+    private data class VkBannerSlot(val id: Int, val adSize: AdSize, val format: String)
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
 
@@ -132,7 +136,16 @@ class MainActivity : ThemedActivity(),
     // Production Yandex ad units for CloudNode app 20422645.
     private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
-    private val VK_BANNER_SLOT_ID = 2174548
+    private val VK_BANNER_SLOTS = listOf(
+        VkBannerSlot(2174548, AdSize.ADSIZE_300x250, "300x250"),
+        VkBannerSlot(
+            2177689,
+            if (resources.configuration.screenWidthDp >= 600) AdSize.ADSIZE_728x90
+            else AdSize.ADSIZE_300x250,
+            if (resources.configuration.screenWidthDp >= 600) "728x90" else "300x250"
+        ),
+        VkBannerSlot(2176428, AdSize.ADSIZE_320x50, "320x50")
+    )
     private val VK_REWARDED_SLOT_ID = 2177692
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -167,12 +180,14 @@ class MainActivity : ThemedActivity(),
         setContentView(binding.root)
         handleCloudNodeShortcut(intent)
 
-        // Initialize Yandex Ads first; fall back to VK if the banner path does not respond.
+        // Yandex is primary. If it has not returned a banner within 1 second,
+        // begin the direct VK fallback sequence.
+        binding.bannerAdView.visibility = View.INVISIBLE
         bannerFallbackTimeoutJob = lifecycleScope.launch {
-            delay(8_000)
+            delay(1_000)
             if (!isFinishing && !isDestroyed && !yandexBannerLoaded && !vkBannerFallbackRequested) {
                 binding.bannerAdView.visibility = View.GONE
-                loadVkBannerFallback("тайм-аут Яндекса — 8 секунд")
+                loadVkBannerFallback("тайм-аут Яндекса — 1 секунда")
             }
         }
         android.util.Log.i(
@@ -235,7 +250,10 @@ class MainActivity : ThemedActivity(),
                         )
                         bannerFallbackTimeoutJob?.cancel()
                         banner.visibility = View.GONE
-                        loadVkBannerFallback("ошибка Яндекса ${error.code}")
+                        bannerFallbackTimeoutJob = lifecycleScope.launch {
+                            delay(1_000)
+                            loadVkBannerFallback("ошибка Яндекса " + error.code + "; ожидание 1 секунда")
+                        }
                     }
                     override fun onAdClicked() {
                         android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
@@ -288,21 +306,49 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    // Direct VK banner fallback; rewarded inventory is handled separately below.
+    // Direct VK banner fallback: try the three approved slots in order.
+    // Every next slot is requested 1 second after the previous slot reports no fill.
     private fun loadVkBannerFallback(reason: String) {
         if (vkBannerFallbackRequested || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
         bannerFallbackTimeoutJob?.cancel()
         binding.bannerAdView.visibility = View.GONE
+        android.util.Log.i(
+            "CloudNodeAds",
+            "VK banner fallback sequence started: slots=${VK_BANNER_SLOTS.joinToString { it.id.toString() }}, reason=$reason"
+        )
+        requestVkBannerSlot(0)
+    }
 
-        android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
+    private fun requestVkBannerSlot(index: Int) {
+        if (isFinishing || isDestroyed) return
+        if (index >= VK_BANNER_SLOTS.size) {
+            android.util.Log.w("CloudNodeAds", "VK banner fallback finished: no fill from all three slots")
+            return
+        }
+
+        val slot = VK_BANNER_SLOTS[index]
         val vkBanner = MyTargetView(this)
+        vkBannerAdView?.let { previous ->
+            previous.destroy()
+            (previous.parent as? ViewGroup)?.removeView(previous)
+        }
         vkBannerAdView = vkBanner
-        vkBanner.setSlotId(VK_BANNER_SLOT_ID)
+        vkBanner.setSlotId(slot.id)
+        vkBanner.setAdSize(slot.adSize)
         vkBanner.setRefreshAd(false)
+        android.util.Log.i(
+            "CloudNodeAds",
+            "VK banner request started: slotId=${slot.id}, format=${slot.format}, attempt=${index + 1}/${VK_BANNER_SLOTS.size}"
+        )
+
         vkBanner.setListener(object : MyTargetView.MyTargetViewListener {
+            private var callbackHandled = false
+
             override fun onLoad(myTargetView: MyTargetView) {
-                if (isFinishing || isDestroyed) {
+                if (callbackHandled) return
+                callbackHandled = true
+                if (isFinishing || isDestroyed || vkBannerAdView !== myTargetView) {
                     myTargetView.destroy()
                     return
                 }
@@ -313,6 +359,7 @@ class MainActivity : ThemedActivity(),
                 ).apply {
                     gravity = Gravity.BOTTOM
                 }
+                (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
                 binding.coordinator.addView(myTargetView, params)
                 myTargetView.visibility = View.VISIBLE
                 myTargetView.post {
@@ -330,24 +377,47 @@ class MainActivity : ThemedActivity(),
                     statsParams.bottomMargin = bannerHeight + extraMargin
                     binding.stats.layoutParams = statsParams
                 }
-                android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
+                android.util.Log.i(
+                    "CloudNodeAds",
+                    "VK banner loaded and attached: slotId=${slot.id}, format=${slot.format}, size=${myTargetView.width}x${myTargetView.height}px"
+                )
             }
 
             override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
-                myTargetView.visibility = View.GONE
-                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$adLoadingError")
+                if (callbackHandled) return
+                callbackHandled = true
+                android.util.Log.w(
+                    "CloudNodeAds",
+                    "VK banner no fill: slotId=${slot.id}, format=${slot.format}, error=$adLoadingError"
+                )
+                myTargetView.destroy()
+                (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
+                if (vkBannerAdView === myTargetView) vkBannerAdView = null
+                if (index + 1 < VK_BANNER_SLOTS.size) {
+                    vkBannerRetryJob?.cancel()
+                    vkBannerRetryJob = lifecycleScope.launch {
+                        delay(1_000)
+                        requestVkBannerSlot(index + 1)
+                    }
+                } else {
+                    android.util.Log.w("CloudNodeAds", "VK banner fallback finished: all slots returned no fill")
+                }
             }
 
             override fun onShow(myTargetView: MyTargetView) {
-                android.util.Log.i("CloudNodeAds", "VK banner impression/show: slotId=$VK_BANNER_SLOT_ID")
+                android.util.Log.i(
+                    "CloudNodeAds",
+                    "VK banner impression/show: slotId=${slot.id}, format=${slot.format}"
+                )
             }
 
             override fun onClick(myTargetView: MyTargetView) {
-                android.util.Log.i("CloudNodeAds", "VK banner clicked: slotId=$VK_BANNER_SLOT_ID")
+                android.util.Log.i("CloudNodeAds", "VK banner clicked: slotId=${slot.id}")
             }
         })
         vkBanner.load()
     }
+
     // ================= ПРОВЕРКА PREMIUM ЧЕРЕЗ ИЗОЛИРОВАННЫЙ API =================
     private fun checkPaidStatus(onResult: (Boolean) -> Unit) {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -880,7 +950,7 @@ class MainActivity : ThemedActivity(),
             .putBoolean("open_telegram_after_vpn_connect", false)
             .apply()
         runOnUiThread {
-            snackbar("Подготовка подключения...").show()
+            // Connection progress stays in the main status row; no transient notification.
             binding.fab.isEnabled = false
             cloudNodeHomeConnectButton?.isEnabled = false
             cloudNodeHomeConnectButton?.alpha = 0.7f
@@ -2041,6 +2111,7 @@ class MainActivity : ThemedActivity(),
 
     override fun onDestroy() {
         bannerFallbackTimeoutJob?.cancel()
+        vkBannerRetryJob?.cancel()
         super.onDestroy()
         cloudNodeRuStoreSdk?.destroy()
         GroupManager.userInterface = null
