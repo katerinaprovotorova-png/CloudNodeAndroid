@@ -110,6 +110,7 @@ class MainActivity : ThemedActivity(),
     private var bannerWinner: String? = null
     private var vkBannerFallbackReason: String = "не указан"
     private var vkBannerLastDiagnostic: String = "Диагностика VK пока не собрана."
+    private var yandexBannerLastDiagnostic: String = "Диагностика Яндекса пока не собрана."
     private var yandexBannerLoaded = false
     private var bannerFallbackTimeoutJob: Job? = null
     private var bannerDiagnosticSnackbar: Snackbar? = null
@@ -171,11 +172,22 @@ class MainActivity : ThemedActivity(),
                 android.util.Log.w("CloudNodeAds", "No banner winner after 8 seconds; both requests remain independent")
             }
         }
+        yandexBannerLastDiagnostic = buildString {
+            appendLine("CloudNode — диагностика баннера Яндекса")
+            appendLine("Время запуска: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date())}")
+            appendLine("Версия приложения: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Yandex Mobile Ads SDK: 8.8.1")
+            appendLine("Yandex App ID: 20422645")
+            appendLine("Banner Ad Unit ID: $BANNER_AD_UNIT_ID")
+            appendLine("Состояние: инициализация запрошена; ожидаем callback")
+        }
         android.util.Log.i(
             "CloudNodeAds",
             "Yandex initialization requested: appId=20422645, sdk=8.8.1, bannerUnit=$BANNER_AD_UNIT_ID"
         )
         YandexAds.initialize(this) {
+            yandexBannerLastDiagnostic += "\\nИнициализация: callback получен от SDK"
             android.util.Log.i(
                 "CloudNodeAds",
                 "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
@@ -203,6 +215,9 @@ class MainActivity : ThemedActivity(),
                         bannerFallbackTimeoutJob?.cancel()
                         vkBannerAdView?.let { it.visibility = View.GONE; it.destroy() }
                         vkBannerAdView = null
+                        yandexBannerLastDiagnostic += "\\nРезультат: баннер успешно загружен"
+                        yandexBannerLastDiagnostic += "\\nРазмер View: ${banner.width}x${banner.height} px"
+                        yandexBannerLastDiagnostic += "\\nView attached: ${banner.isAttachedToWindow}"
                         showBannerDiagnostic("Яндекс: баннер загружен", Snackbar.LENGTH_SHORT)
                         android.util.Log.i(
                             "CloudNodeAds",
@@ -230,12 +245,33 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                     override fun onAdFailedToLoad(error: AdRequestError) {
+                        yandexBannerLastDiagnostic = buildString {
+                            appendLine("CloudNode — диагностика баннера Яндекса")
+                            appendLine("Время ответа: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date())}")
+                            appendLine("Версия приложения: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                            appendLine("Yandex Mobile Ads SDK: 8.8.1")
+                            appendLine("Yandex App ID: 20422645")
+                            appendLine("Banner Ad Unit ID: $BANNER_AD_UNIT_ID")
+                            appendLine("Инициализация SDK: callback получен")
+                            appendLine("Ошибка загрузки: code=${error.code}")
+                            appendLine("Описание ошибки: ${error.description}")
+                            appendLine("Полный объект ошибки: $error")
+                            appendLine("Размер View: ${banner.width}x${banner.height} px")
+                            appendLine("View attached: ${banner.isAttachedToWindow}")
+                            appendLine("View visibility: ${banner.visibility}")
+                            appendLine("Ширина экрана: ${resources.displayMetrics.widthPixels} px")
+                            appendLine("Плотность экрана: ${resources.displayMetrics.density}")
+                        }
                         android.util.Log.e(
                             "CloudNodeAds",
                             "Banner load failed: unit=$BANNER_AD_UNIT_ID, code=${error.code}, description=${error.description}, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
                         )
                         banner.visibility = View.GONE
                         showBannerDiagnostic("Яндекс: ошибка ${error.code}; ожидаем ответ VK…")
+                        bannerDiagnosticSnackbar?.setAction("Диагностика Яндекса") {
+                            showYandexBannerDiagnosticDialog()
+                        }
                     }
                     override fun onAdClicked() {
                         android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
@@ -247,6 +283,12 @@ class MainActivity : ThemedActivity(),
                         )
                     }
                 })
+                yandexBannerLastDiagnostic += "\\nЗапрос баннера: отправлен"
+                yandexBannerLastDiagnostic += "\\nРазмер View при запросе: ${banner.width}x${banner.height} px"
+                yandexBannerLastDiagnostic += "\\nШирина запроса: ${adWidthDp} dp (${adWidthPx} px)"
+                yandexBannerLastDiagnostic += "\\nView attached: ${banner.isAttachedToWindow}"
+                yandexBannerLastDiagnostic += "\\nView visibility: ${banner.visibility}"
+                yandexBannerLastDiagnostic += "\\nПлотность экрана: ${resources.displayMetrics.density}"
                 android.util.Log.i(
                     "CloudNodeAds",
                     "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp, widthPx=$adWidthPx, viewHeightPx=${banner.height}, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}, density=${resources.displayMetrics.density}"
@@ -287,6 +329,22 @@ class MainActivity : ThemedActivity(),
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
         }
+    }
+
+    private fun showYandexBannerDiagnosticDialog() {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Диагностика Яндекса")
+            .setMessage(yandexBannerLastDiagnostic)
+            .setPositiveButton("Скопировать") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText("CloudNode Yandex banner diagnostics", yandexBannerLastDiagnostic)
+                )
+                snackbar("Диагностика Яндекса скопирована. Пришлите мне этот текст.").show()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
     }
 
     private fun showVkBannerDiagnosticDialog() {
