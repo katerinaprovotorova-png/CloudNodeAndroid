@@ -1,11 +1,9 @@
 package io.nekohasekai.sagernet.ui
 
-import android.Manifest.permission.POST_NOTIFICATIONS
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.ClipboardManager
 import android.content.ClipData
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,8 +22,6 @@ import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
 import androidx.coordinatorlayout.widget.CoordinatorLayout
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDataStore
@@ -288,12 +284,6 @@ class MainActivity : ThemedActivity(),
             onNewIntent(intent)
         }
 
-
-        if (Build.VERSION.SDK_INT >= 33) {
-            val checkPermission = ContextCompat.checkSelfPermission(this@MainActivity, POST_NOTIFICATIONS)
-            if (checkPermission != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this@MainActivity, arrayOf(POST_NOTIFICATIONS), 0)
-            }
         }
 
         if (isPreview) {
@@ -391,7 +381,6 @@ class MainActivity : ThemedActivity(),
             } catch (e: Exception) {
                 premiumSessionPrefs.edit().putBoolean("premium_access_confirmed", false).apply()
                 runOnUiThread {
-                    snackbar("Не удалось проверить Premium: ${e.readableMessage}").show()
                     onResult(false)
                 }
             }
@@ -425,9 +414,6 @@ class MainActivity : ThemedActivity(),
     private fun showRewardedAd(afterAd: () -> Unit) {
         val ad = rewardedAd
         if (ad == null) {
-            val reason = rewardedAdLoadError?.let { "Реклама сейчас недоступна ($it)." }
-                ?: "Реклама загружается. Нажмите ещё раз через несколько секунд."
-            snackbar(reason).show()
             loadRewardedAd()
             return
         }
@@ -442,7 +428,6 @@ class MainActivity : ThemedActivity(),
             if (rewardGranted && adDismissed && !continuedAfterAd) {
                 continuedAfterAd = true
                 runOnUiThread {
-                    snackbar("Реклама полностью просмотрена. Продолжаем...").show()
                     afterAd()
                 }
             }
@@ -466,7 +451,6 @@ class MainActivity : ThemedActivity(),
                 rewardedAd = null
                 rewardedAdLoadError = "не удалось открыть объявление: ${adError.description}"
                 android.util.Log.e("CloudNodeAds", "Rewarded show failed: $rewardedAdLoadError")
-                snackbar("Реклама не запустилась: ${adError.description}").show()
                 loadRewardedAd()
             }
 
@@ -475,7 +459,6 @@ class MainActivity : ThemedActivity(),
                 ad.setAdEventListener(null)
                 rewardedAd = null
                 if (!rewardGranted) {
-                    snackbar("Чтобы получить доступ, необходимо досмотреть рекламу.").show()
                 } else {
                     continueIfAdFullyCompleted()
                 }
@@ -515,7 +498,6 @@ class MainActivity : ThemedActivity(),
             } catch (e: Exception) {
                 android.util.Log.e("CloudNodeConnect", "Admin-link reward preparation failed", e)
                 runOnUiThread {
-                    snackbar("Не удалось подготовить рекламный доступ: ${e.message ?: "ошибка API"}").show()
                 }
             }
         }
@@ -616,7 +598,6 @@ class MainActivity : ThemedActivity(),
         val link = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
         if (link.isBlank()) {
-            snackbar("Буфер обмена пуст. Скопируйте ссылку и повторите.").show()
             return
         }
 
@@ -626,7 +607,6 @@ class MainActivity : ThemedActivity(),
             link.startsWith("https://", true) ||
             link.startsWith("cloudnode://", true)
         if (!supported) {
-            snackbar("Формат ссылки не поддерживается.").show()
             return
         }
 
@@ -661,11 +641,9 @@ class MainActivity : ThemedActivity(),
                     DataStore.selectedProxy = profile.id
                     DataStore.currentProfile = profile.id
                     refreshAdminLinkUi()
-                    snackbar("Ссылка добавлена. Для каждого подключения потребуется реклама.").show()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    snackbar("Не удалось добавить ссылку: ${e.readableMessage}").show()
                 }
             }
         }
@@ -691,7 +669,6 @@ class MainActivity : ThemedActivity(),
                         .putBoolean("external_profile_session_pending", false)
                         .apply()
                     refreshAdminLinkUi()
-                    snackbar("Сторонний профиль не найден. Добавьте ссылку заново.").show()
                     return@runOnUiThread
                 }
                 DataStore.selectedGroup = groupId
@@ -729,11 +706,9 @@ class MainActivity : ThemedActivity(),
     ) {
         if (!isPremium && !grantReward) {
             android.util.Log.e("CloudNodeConnect", "Blocked free session without a confirmed rewarded-ad grant")
-            snackbar("Для бесплатного подключения необходимо полностью посмотреть рекламу.").show()
             return
         }
         if (cloudNodeSessionStarting) {
-            snackbar("Запрос на подключение уже выполняется. Подождите.").show()
             return
         }
         cloudNodeSessionStarting = true
@@ -741,7 +716,6 @@ class MainActivity : ThemedActivity(),
             .putBoolean("open_telegram_after_vpn_connect", false)
             .apply()
         runOnUiThread {
-            snackbar("Подготовка подключения...").show()
             binding.fab.isEnabled = false
             cloudNodeHomeConnectButton?.isEnabled = false
             cloudNodeHomeConnectButton?.alpha = 0.7f
@@ -901,85 +875,6 @@ class MainActivity : ThemedActivity(),
                     premiumSessionPrefs.edit()
                         .putBoolean("api_session_connect_requested", true)
                         .apply()
-                    snackbar("Сеть найдена. Подключаем...")
-                        .show()
-                    connect.launch(null)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("CloudNodeConnect", "FAILED at stage: $stage", e)
-                // Do not leave an API-side session running when profile retrieval or import fails.
-                // If stop cannot be confirmed, preserve the marker so status polling retries it.
-                var stopConfirmed = false
-                try {
-                    api.post("/api/v1/session/abort")
-                    stopConfirmed = true
-                } catch (stopError: Exception) {
-                    android.util.Log.w("CloudNodeConnect", "Could not stop failed API session; cleanup will be retried", stopError)
-                }
-                premiumSessionPrefs.edit()
-                    .putBoolean("api_session_active", apiSessionStarted && !stopConfirmed)
-                    .putBoolean("api_session_premium", apiSessionStarted && !stopConfirmed && isPremium)
-                    .putBoolean("api_session_admin_link", apiSessionStarted && !stopConfirmed && adminLink)
-                    .putBoolean("api_session_connect_requested", false)
-                    .putBoolean("api_session_local_connected", false)
-                    .putBoolean("api_session_cleanup_pending", apiSessionStarted && !stopConfirmed)
-                    .putBoolean("premium_access_confirmed", false)
-                    .apply()
-                runOnUiThread {
-                    cloudNodeSessionStarting = false
-                    binding.fab.isEnabled = true
-                    cloudNodeHomeConnectButton?.isEnabled = true
-                    cloudNodeHomeConnectButton?.alpha = 1f
-                    MaterialAlertDialogBuilder(this@MainActivity)
-                        .setTitle("Не удалось подключиться к сети")
-                        .setMessage("На каком этапе возникла ошибка:\n$stage\n\nПричина:\n${e.readableMessage}\n\nСделайте скриншот этого сообщения и пришлите его — по нему можно будет точно определить, что исправлять.")
-                        .setPositiveButton("Понятно", null)
-                        .show()
-                }
-            }
-        }
-    }
-
-    private fun stopCloudNodeSession() {
-        if (!premiumSessionPrefs.getBoolean("api_session_active", false)) return
-        // Keep the marker until the server confirms the stop. The status poll
-        // retries this idempotent request if the device briefly loses network.
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                // Ordinary disconnect stops only the active session.
-                // The CloudNode Marzban user is retained until explicit link refusal.
-                io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
-                    .post("/api/v1/session/stop")
-                premiumSessionPrefs.edit()
-                    .putBoolean("api_session_active", false)
-                    .putBoolean("api_session_premium", false)
-                    .putBoolean("api_session_admin_link", false)
-                    .putBoolean("api_session_connect_requested", false)
-                    .putBoolean("api_session_local_connected", false)
-                    .putBoolean("api_session_cleanup_pending", false)
-                    .apply()
-            } catch (e: Exception) {
-                android.util.Log.w("CloudNodeSession", "Не удалось подтвердить остановку сессии; повторим запрос", e)
-            }
-        }
-    }
-
-        // ================= PREMIUM: ЛИМИТ ОДНОЙ VPN-СЕССИИ =================
-
-    private fun showPremiumSessionLimitDialog() {
-        if (isFinishing || isDestroyed) return
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Время подключения завершено")
-            .setMessage("Один непрерывный сеанс Premium ограничен 60 минутами. Подписка и оставшийся трафик сохранены — можно подключиться снова.")
-            .setPositiveButton("Подключить снова") { _, _ ->
-                checkPaidStatus { isPaid ->
-                    runOnUiThread {
-                        if (isPaid && !DataStore.serviceState.canStop) {
-                            // A new Premium connection must obtain a fresh server-side session
-                            // and profile; never reconnect using the expired local profile.
-                            fetchAndConnectPremium()
-                        } else if (!isPaid) {
-                            snackbar("Не удалось подтвердить Premium. Проверьте подписку и подключение к интернету.").show()
                         }
                     }
                 }
@@ -1008,7 +903,6 @@ class MainActivity : ThemedActivity(),
                         importProfile(Uri.parse(link))
                     }
                 } catch (e: Exception) {
-                    runOnUiThread { snackbar("Ошибка импорта: ${e.readableMessage}").show() }
                 }
                 return
             }
@@ -1091,14 +985,12 @@ class MainActivity : ThemedActivity(),
         ProfileManager.createProfile(targetId, profile)
         runOnUiThread {
             displayFragment(ConfigurationFragment())
-            snackbar(resources.getQuantityString(R.plurals.added, 1, 1)).show()
         }
     }
 
     override fun missingPlugin(profileName: String, pluginName: String) {
         val pluginEntity = PluginEntry.find(pluginName)
         if (pluginEntity == null) {
-            snackbar(getString(R.string.plugin_unknown, pluginName)).show()
             return
         }
         MaterialAlertDialogBuilder(this).setTitle(R.string.missing_plugin)
@@ -1367,7 +1259,6 @@ class MainActivity : ThemedActivity(),
         return true
     }
 
-
     private fun refreshAdminLinkUi() {
         val linked = premiumSessionPrefs.getBoolean("admin_link_active", false) ||
             premiumSessionPrefs.getBoolean("external_profile_active", false)
@@ -1381,7 +1272,6 @@ class MainActivity : ThemedActivity(),
         val supported = link.startsWith("vless://", true) || link.startsWith("vmess://", true) ||
             link.startsWith("trojan://", true) || link.startsWith("https://", true)
         if (!supported) {
-            snackbar("Ссылка CloudNode имеет неподдерживаемый формат.").show()
             return
         }
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1417,7 +1307,6 @@ class MainActivity : ThemedActivity(),
                 DataStore.currentProfile = profile.id
                 runOnUiThread {
                     refreshAdminLinkUi()
-                    snackbar("Ссылка CloudNode подтверждена. Для подключения посмотрите рекламу: 1 час и 5 ГБ.").show()
                 }
             } catch (e: Exception) {
                 // A definitive 404 means the CloudNode profile was not found.
@@ -1425,9 +1314,7 @@ class MainActivity : ThemedActivity(),
                 val isNotFound = e.message?.contains("HTTP 404") == true
                 runOnUiThread {
                     if (isNotFound) {
-                        snackbar("Эта ссылка больше недействительна или профиль удалён. Обратитесь к администратору, чтобы получить новую действующую ссылку.").show()
                     } else {
-                        snackbar("Не удалось проверить ссылку на нашем сервере: ${e.readableMessage}").show()
                     }
                 }
             }
@@ -1475,13 +1362,8 @@ class MainActivity : ThemedActivity(),
                 runOnUiThread {
                     refreshAdminLinkUi()
                     cloudNodeHomeStats?.text = "Остаток времени: —\nИспользовано: —\nОсталось трафика: —"
-                    snackbar(
-                        if (cloudNodeLink) "Прямая ссылка CloudNode удалена, пользователь удалён с нашего сервера."
-                        else "Сторонняя ссылка удалена из приложения. На чужом сервере ничего не изменено."
-                    ).show()
                 }
             } catch (e: Exception) {
-                runOnUiThread { snackbar("Не удалось отказаться от использования ссылки: " + e.readableMessage).show() }
             }
         }
     }
@@ -1824,7 +1706,6 @@ class MainActivity : ThemedActivity(),
         if (state == BaseService.State.Stopped &&
             premiumSessionPrefs.getBoolean("open_telegram_after_vpn_connect", false)) {
             premiumSessionPrefs.edit().putBoolean("open_telegram_after_vpn_connect", false).apply()
-            snackbar("Не удалось подключиться к сети. Telegram не открыт. Повторите попытку.").show()
         }
 
         if (state == BaseService.State.Stopped &&
@@ -1845,7 +1726,6 @@ class MainActivity : ThemedActivity(),
             showFreeAccessExpiredDialogIfNeeded()
         }
 
-        if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar {
@@ -1884,7 +1764,6 @@ class MainActivity : ThemedActivity(),
             }
             // Release a CloudNode server session if this was a CloudNode connection.
             stopCloudNodeSession()
-            snackbar(R.string.vpn_permission_denied).show()
         }
     }
 
@@ -1911,7 +1790,6 @@ class MainActivity : ThemedActivity(),
             Key.SERVICE_MODE -> onBinderDied()
             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
                 if (DataStore.serviceState.canStop) {
-                    snackbar(getString(R.string.need_reload)).setAction(R.string.apply) { SagerNet.reloadService() }.show()
                 }
             }
         }
