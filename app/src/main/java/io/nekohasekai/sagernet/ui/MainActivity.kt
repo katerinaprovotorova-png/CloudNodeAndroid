@@ -187,7 +187,7 @@ class MainActivity : ThemedActivity(),
             "Yandex initialization requested: appId=20422645, sdk=8.8.1, bannerUnit=$BANNER_AD_UNIT_ID"
         )
         YandexAds.initialize(this) {
-            yandexBannerLastDiagnostic += "\\nИнициализация: callback получен от SDK"
+            yandexBannerLastDiagnostic += "\nИнициализация: callback получен от SDK"
             android.util.Log.i(
                 "CloudNodeAds",
                 "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
@@ -215,9 +215,9 @@ class MainActivity : ThemedActivity(),
                         bannerFallbackTimeoutJob?.cancel()
                         vkBannerAdView?.let { it.visibility = View.GONE; it.destroy() }
                         vkBannerAdView = null
-                        yandexBannerLastDiagnostic += "\\nРезультат: баннер успешно загружен"
-                        yandexBannerLastDiagnostic += "\\nРазмер View: ${banner.width}x${banner.height} px"
-                        yandexBannerLastDiagnostic += "\\nView attached: ${banner.isAttachedToWindow}"
+                        yandexBannerLastDiagnostic += "\nРезультат: баннер успешно загружен"
+                        yandexBannerLastDiagnostic += "\nРазмер View: ${banner.width}x${banner.height} px"
+                        yandexBannerLastDiagnostic += "\nView attached: ${banner.isAttachedToWindow}"
                         showBannerDiagnostic("Яндекс: баннер загружен", Snackbar.LENGTH_SHORT)
                         android.util.Log.i(
                             "CloudNodeAds",
@@ -283,12 +283,12 @@ class MainActivity : ThemedActivity(),
                         )
                     }
                 })
-                yandexBannerLastDiagnostic += "\\nЗапрос баннера: отправлен"
-                yandexBannerLastDiagnostic += "\\nРазмер View при запросе: ${banner.width}x${banner.height} px"
-                yandexBannerLastDiagnostic += "\\nШирина запроса: ${adWidthDp} dp (${adWidthPx} px)"
-                yandexBannerLastDiagnostic += "\\nView attached: ${banner.isAttachedToWindow}"
-                yandexBannerLastDiagnostic += "\\nView visibility: ${banner.visibility}"
-                yandexBannerLastDiagnostic += "\\nПлотность экрана: ${resources.displayMetrics.density}"
+                yandexBannerLastDiagnostic += "\nЗапрос баннера: отправлен"
+                yandexBannerLastDiagnostic += "\nРазмер View при запросе: ${banner.width}x${banner.height} px"
+                yandexBannerLastDiagnostic += "\nШирина запроса: ${adWidthDp} dp (${adWidthPx} px)"
+                yandexBannerLastDiagnostic += "\nView attached: ${banner.isAttachedToWindow}"
+                yandexBannerLastDiagnostic += "\nView visibility: ${banner.visibility}"
+                yandexBannerLastDiagnostic += "\nПлотность экрана: ${resources.displayMetrics.density}"
                 android.util.Log.i(
                     "CloudNodeAds",
                     "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp, widthPx=$adWidthPx, viewHeightPx=${banner.height}, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}, density=${resources.displayMetrics.density}"
