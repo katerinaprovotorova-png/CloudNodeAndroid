@@ -1695,6 +1695,7 @@ class MainActivity : ThemedActivity(),
                 delay(5_000)
             }
         }
+    }
 
     private fun showFreeAccessExpiredDialogIfNeeded() {
         if (isFinishing || isDestroyed ||
