@@ -1837,13 +1837,6 @@ class MainActivity : ThemedActivity(),
     private fun changeState(state: BaseService.State, msg: String? = null, animate: Boolean = false) {
         val previousState = DataStore.serviceState
         DataStore.serviceState = state
-        if (state == BaseService.State.Connected &&
-            previousState != BaseService.State.Connected &&
-            premiumSessionPrefs.getBoolean("api_session_active", false)
-        ) {
-            if (cloudNodeRuStoreSdk == null) cloudNodeRuStoreSdk = CloudNodeRuStoreSdk(this)
-            cloudNodeRuStoreSdk?.onSuccessfulConnection()
-        }
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
         cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
