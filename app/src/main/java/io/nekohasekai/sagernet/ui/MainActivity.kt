@@ -32,7 +32,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
 import com.my.target.ads.MyTargetView
+import com.my.target.ads.RewardedAd as VkRewardedAd
 import com.my.target.common.models.IAdLoadingError
+import com.my.target.common.models.Reward as VkReward
 import com.yandex.mobile.ads.banner.BannerAdEventListener
 import com.yandex.mobile.ads.banner.BannerAdSize
 import com.yandex.mobile.ads.common.AdError
@@ -101,13 +103,21 @@ class MainActivity : ThemedActivity(),
     private var rewardedAdLoader: RewardedAdLoader? = null
     private var rewardedAd: RewardedAd? = null
     private var rewardedAdLoading = false
+    private var vkRewardedAd: VkRewardedAd? = null
+    private var vkRewardedAdLoading = false
+    private var vkRewardedAdRequestScheduled = false
+    private var rewardedAdShowing = false
+    private var pendingRewardedAction: (() -> Unit)? = null
+    private var vkRewardGranted = false
+    private var vkRewardDismissed = false
+    private var vkRewardContinued = false
+    private var vkRewardCompletion: (() -> Unit)? = null
     private var cloudNodeSessionStarting = false
     private var rewardedAdLoadError: String? = null
     private var vkBannerAdView: MyTargetView? = null
     private var vkBannerFallbackRequested = false
     private var yandexBannerLoaded = false
     private var bannerFallbackTimeoutJob: Job? = null
-    private var bannerDiagnosticSnackbar: Snackbar? = null
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
 
@@ -123,6 +133,7 @@ class MainActivity : ThemedActivity(),
     private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
     private val VK_BANNER_SLOT_ID = 2174548
+    private val VK_REWARDED_SLOT_ID = 2177692
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -157,11 +168,9 @@ class MainActivity : ThemedActivity(),
         handleCloudNodeShortcut(intent)
 
         // Initialize Yandex Ads first; fall back to VK if the banner path does not respond.
-        showBannerDiagnostic("Баннер: инициализация Яндекса…")
         bannerFallbackTimeoutJob = lifecycleScope.launch {
             delay(8_000)
             if (!isFinishing && !isDestroyed && !yandexBannerLoaded && !vkBannerFallbackRequested) {
-                showBannerDiagnostic("Яндекс: нет ответа за 8 секунд. Запускаем VK…")
                 binding.bannerAdView.visibility = View.GONE
                 loadVkBannerFallback("тайм-аут Яндекса — 8 секунд")
             }
@@ -175,9 +184,7 @@ class MainActivity : ThemedActivity(),
                 "CloudNodeAds",
                 "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
             )
-            if (vkBannerFallbackRequested) {
-                showBannerDiagnostic("Яндекс ответил с задержкой; оставляем VK")
-            } else binding.bannerAdView.doOnLayout { _ ->
+            if (!vkBannerFallbackRequested) binding.bannerAdView.doOnLayout { _ ->
                 val banner = binding.bannerAdView
                 if (isFinishing || isDestroyed) {
                     banner.destroy()
@@ -192,12 +199,10 @@ class MainActivity : ThemedActivity(),
                         if (vkBannerFallbackRequested) {
                             banner.visibility = View.GONE
                             banner.destroy()
-                            showBannerDiagnostic("Яндекс ответил поздно; оставляем VK", Snackbar.LENGTH_SHORT)
                             return
                         }
                         yandexBannerLoaded = true
                         bannerFallbackTimeoutJob?.cancel()
-                        showBannerDiagnostic("Яндекс: баннер загружен", Snackbar.LENGTH_SHORT)
                         android.util.Log.i(
                             "CloudNodeAds",
                             "Banner loaded: unit=$BANNER_AD_UNIT_ID, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
@@ -230,7 +235,6 @@ class MainActivity : ThemedActivity(),
                         )
                         bannerFallbackTimeoutJob?.cancel()
                         banner.visibility = View.GONE
-                        showBannerDiagnostic("Яндекс: ошибка ${error.code}. Запускаем VK…")
                         loadVkBannerFallback("ошибка Яндекса ${error.code}")
                     }
                     override fun onAdClicked() {
@@ -284,23 +288,12 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    private fun showBannerDiagnostic(message: String, duration: Int = Snackbar.LENGTH_INDEFINITE) {
-        if (isFinishing || isDestroyed) return
-        val snackbar = bannerDiagnosticSnackbar
-            ?: Snackbar.make(binding.coordinator, message, duration).also { bannerDiagnosticSnackbar = it }
-        snackbar.setText(message)
-        snackbar.duration = duration
-        snackbar.show()
-    }
-
-    // VK is used only when the Yandex banner request fails or times out. The rewarded-ad
-    // flow remains Yandex-only and is intentionally not affected.
+    // Direct VK banner fallback; rewarded inventory is handled separately below.
     private fun loadVkBannerFallback(reason: String) {
         if (vkBannerFallbackRequested || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
         bannerFallbackTimeoutJob?.cancel()
         binding.bannerAdView.visibility = View.GONE
-        showBannerDiagnostic("VK: запрашиваем баннер…")
 
         android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
         val vkBanner = MyTargetView(this)
@@ -338,13 +331,11 @@ class MainActivity : ThemedActivity(),
                     binding.stats.layoutParams = statsParams
                 }
                 android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
-                showBannerDiagnostic("VK: баннер загружен", Snackbar.LENGTH_SHORT)
             }
 
             override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
                 myTargetView.visibility = View.GONE
                 android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$adLoadingError")
-                showBannerDiagnostic("VK: реклама не выдана ($adLoadingError)")
             }
 
             override fun onShow(myTargetView: MyTargetView) {
@@ -384,49 +375,152 @@ class MainActivity : ThemedActivity(),
         // ================= РЕКЛАМА =================
 
     private fun loadRewardedAd() {
-        if (rewardedAd != null || rewardedAdLoading) return
-        if (rewardedAdLoader == null) {
-            rewardedAdLoader = RewardedAdLoader(this)
+        if (rewardedAd == null && !rewardedAdLoading) {
+            if (rewardedAdLoader == null) rewardedAdLoader = RewardedAdLoader(this)
+            rewardedAdLoading = true
+            val request = AdRequest.Builder(REWARDED_AD_UNIT_ID).build()
+            rewardedAdLoader?.loadAd(request, object : RewardedAdLoadListener {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    rewardedAd = ad
+                    rewardedAdLoading = false
+                    rewardedAdLoadError = null
+                    android.util.Log.i("CloudNodeAds", "Yandex rewarded ad loaded")
+                    showPendingRewardedAd()
+                }
+
+                override fun onAdFailedToLoad(adRequestError: AdRequestError) {
+                    rewardedAdLoading = false
+                    rewardedAdLoadError = "code ${adRequestError.code}: ${adRequestError.description}"
+                    android.util.Log.w("CloudNodeAds", "Yandex rewarded ad unavailable: $rewardedAdLoadError")
+                    clearPendingRewardedActionIfNoAds()
+                }
+            })
         }
-        rewardedAdLoading = true
-        val request = AdRequest.Builder(REWARDED_AD_UNIT_ID).build()
-        rewardedAdLoader?.loadAd(request, object : RewardedAdLoadListener {
-            override fun onAdLoaded(ad: RewardedAd) {
-                rewardedAd = ad
-                rewardedAdLoading = false
-                rewardedAdLoadError = null
-                android.util.Log.i("CloudNodeAds", "Rewarded ad loaded")
+
+        // Request direct VK rewarded inventory exactly one second after Yandex.
+        if (vkRewardedAd == null && !vkRewardedAdLoading && !vkRewardedAdRequestScheduled) {
+            vkRewardedAdRequestScheduled = true
+            lifecycleScope.launch {
+                delay(1_000)
+                vkRewardedAdRequestScheduled = false
+                loadVkRewardedAd()
             }
-            override fun onAdFailedToLoad(adRequestError: AdRequestError) {
-                rewardedAdLoading = false
-                rewardedAdLoadError = "код ${adRequestError.code}: ${adRequestError.description}"
-                android.util.Log.e("CloudNodeAds", "Rewarded load failed: $rewardedAdLoadError")
+        }
+    }
+
+    private fun loadVkRewardedAd() {
+        if (vkRewardedAd != null || vkRewardedAdLoading || isFinishing || isDestroyed) return
+        vkRewardedAdLoading = true
+        val ad = VkRewardedAd(VK_REWARDED_SLOT_ID, this)
+        ad.setListener(object : VkRewardedAd.RewardedAdListener {
+            override fun onLoad(loadedAd: VkRewardedAd) {
+                vkRewardedAdLoading = false
+                if (isFinishing || isDestroyed) return
+                vkRewardedAd = loadedAd
+                android.util.Log.i("CloudNodeAds", "VK rewarded ad loaded: slotId=$VK_REWARDED_SLOT_ID")
+                showPendingRewardedAd()
+            }
+
+            override fun onNoAd(adLoadingError: IAdLoadingError, failedAd: VkRewardedAd) {
+                vkRewardedAdLoading = false
+                android.util.Log.w("CloudNodeAds", "VK rewarded ad unavailable: $adLoadingError")
+                clearPendingRewardedActionIfNoAds()
+            }
+
+            override fun onClick(clickedAd: VkRewardedAd) {
+                android.util.Log.i("CloudNodeAds", "VK rewarded ad clicked")
+            }
+
+            override fun onFailedToShow(failedAd: VkRewardedAd) {
+                vkRewardedAdLoading = false
+                vkRewardedAd = null
+                rewardedAdShowing = false
+                android.util.Log.w("CloudNodeAds", "VK rewarded ad failed to show")
+                showRewardedAdAfterFailure()
+                loadRewardedAd()
+            }
+
+            override fun onDisplay(displayedAd: VkRewardedAd) {
+                android.util.Log.i("CloudNodeAds", "VK rewarded ad displayed")
+            }
+
+            override fun onDismiss(dismissedAd: VkRewardedAd) {
+                vkRewardedAd = null
+                rewardedAdShowing = false
+                android.util.Log.i("CloudNodeAds", "VK rewarded ad dismissed")
+                loadRewardedAd()
+            }
+
+            override fun onReward(reward: VkReward, rewarded: VkRewardedAd) {
+                vkRewardGranted = true
+                android.util.Log.i("CloudNodeConnect", "VK rewarded callback received")
+                completeVkRewardIfDismissed()
             }
         })
+        ad.load()
+    }
+
+    private fun completeVkRewardIfDismissed() {
+        if (vkRewardGranted && vkRewardDismissed && !vkRewardContinued) {
+            vkRewardContinued = true
+            rewardedAdShowing = false
+            val completion = vkRewardCompletion
+            vkRewardCompletion = null
+            runOnUiThread {
+                completion?.invoke()
+                loadRewardedAd()
+            }
+        }
+    }
+
+    private fun clearPendingRewardedActionIfNoAds() {
+        if (!rewardedAdLoading && !vkRewardedAdLoading && !vkRewardedAdRequestScheduled &&
+            rewardedAd == null && vkRewardedAd == null
+        ) {
+            pendingRewardedAction = null
+        }
+    }
+
+    private fun showPendingRewardedAd() {
+        if (rewardedAdShowing) return
+        val action = pendingRewardedAction ?: return
+        if (rewardedAd != null || vkRewardedAd != null) {
+            pendingRewardedAction = null
+            showRewardedAd(action)
+        }
     }
 
     private fun showRewardedAd(afterAd: () -> Unit) {
-        val ad = rewardedAd
-        if (ad == null) {
-            val reason = rewardedAdLoadError?.let { "Реклама сейчас недоступна ($it)." }
-                ?: "Реклама загружается. Нажмите ещё раз через несколько секунд."
-            snackbar(reason).show()
-            loadRewardedAd()
+        if (rewardedAdShowing || pendingRewardedAction != null) return
+
+        // Keep Yandex as the primary network; use direct VK only when Yandex has no ready ad.
+        rewardedAd?.let {
+            showYandexRewardedAd(it, afterAd)
+            return
+        }
+        vkRewardedAd?.let {
+            showVkRewardedAd(it, afterAd)
             return
         }
 
+        // Wait silently for whichever network returns an ad first.
+        pendingRewardedAction = afterAd
+        loadRewardedAd()
+    }
+
+    private fun showYandexRewardedAd(ad: RewardedAd, afterAd: () -> Unit) {
+        rewardedAdShowing = true
         var rewardGranted = false
         var adDismissed = false
         var continuedAfterAd = false
 
-        // Yandex may report the reward before the ad screen has fully closed.
-        // Continue only after BOTH the reward callback and dismissal are received.
         fun continueIfAdFullyCompleted() {
             if (rewardGranted && adDismissed && !continuedAfterAd) {
                 continuedAfterAd = true
+                rewardedAdShowing = false
                 runOnUiThread {
-                    snackbar("Реклама полностью просмотрена. Продолжаем...").show()
                     afterAd()
+                    loadRewardedAd()
                 }
             }
         }
@@ -437,19 +531,17 @@ class MainActivity : ThemedActivity(),
             override fun onAdImpression(impressionData: ImpressionData?) {}
 
             override fun onRewarded(reward: Reward) {
-                if (!rewardGranted) {
-                    rewardGranted = true
-                    android.util.Log.i("CloudNodeConnect", "STEP 1: Yandex rewarded callback received")
-                    continueIfAdFullyCompleted()
-                }
+                rewardGranted = true
+                android.util.Log.i("CloudNodeConnect", "Yandex rewarded callback received")
+                continueIfAdFullyCompleted()
             }
 
             override fun onAdFailedToShow(adError: AdError) {
                 ad.setAdEventListener(null)
                 rewardedAd = null
-                rewardedAdLoadError = "не удалось открыть объявление: ${adError.description}"
-                android.util.Log.e("CloudNodeAds", "Rewarded show failed: $rewardedAdLoadError")
-                snackbar("Реклама не запустилась: ${adError.description}").show()
+                rewardedAdShowing = false
+                android.util.Log.w("CloudNodeAds", "Yandex rewarded ad failed to show: ${adError.description}")
+                showRewardedAd(afterAd)
                 loadRewardedAd()
             }
 
@@ -458,20 +550,84 @@ class MainActivity : ThemedActivity(),
                 ad.setAdEventListener(null)
                 rewardedAd = null
                 if (!rewardGranted) {
+                    rewardedAdShowing = false
                     snackbar("Чтобы получить доступ, необходимо досмотреть рекламу.").show()
+                    loadRewardedAd()
                 } else {
                     continueIfAdFullyCompleted()
                 }
-                loadRewardedAd()
             }
         })
         ad.show(this)
     }
 
+    private fun showVkRewardedAd(ad: VkRewardedAd, afterAd: () -> Unit) {
+        if (rewardedAdShowing) return
+        vkRewardedAd = null
+        rewardedAdShowing = true
+        vkRewardGranted = false
+        vkRewardDismissed = false
+        vkRewardContinued = false
+        vkRewardCompletion = afterAd
+
+        ad.setListener(object : VkRewardedAd.RewardedAdListener {
+            override fun onLoad(loadedAd: VkRewardedAd) {}
+
+            override fun onNoAd(adLoadingError: IAdLoadingError, failedAd: VkRewardedAd) {
+                android.util.Log.w("CloudNodeAds", "VK rewarded ad no-fill during show: $adLoadingError")
+            }
+
+            override fun onClick(clickedAd: VkRewardedAd) {}
+
+            override fun onFailedToShow(failedAd: VkRewardedAd) {
+                rewardedAdShowing = false
+                vkRewardCompletion = null
+                vkRewardGranted = false
+                vkRewardDismissed = false
+                android.util.Log.w("CloudNodeAds", "VK rewarded ad failed to show")
+                showRewardedAd(afterAd)
+                loadRewardedAd()
+            }
+
+            override fun onDisplay(displayedAd: VkRewardedAd) {}
+
+            override fun onDismiss(dismissedAd: VkRewardedAd) {
+                vkRewardDismissed = true
+                if (vkRewardGranted) {
+                    completeVkRewardIfDismissed()
+                } else {
+                    // Allow a late reward callback to arrive before treating this as an incomplete view.
+                    lifecycleScope.launch {
+                        delay(500)
+                        if (!vkRewardGranted && !vkRewardContinued) {
+                            rewardedAdShowing = false
+                            vkRewardCompletion = null
+                            snackbar("Чтобы получить доступ, необходимо досмотреть рекламу.").show()
+                            loadRewardedAd()
+                        }
+                    }
+                }
+            }
+
+            override fun onReward(reward: VkReward, rewarded: VkRewardedAd) {
+                vkRewardGranted = true
+                android.util.Log.i("CloudNodeConnect", "VK rewarded callback received")
+                completeVkRewardIfDismissed()
+            }
+        })
+        ad.show()
+    }
+
+    private fun showRewardedAdAfterFailure() {
+        val action = pendingRewardedAction ?: return
+        pendingRewardedAction = null
+        showRewardedAd(action)
+    }
+
     /**
      * Admin-link rewards are protected by a one-time server-issued attempt.
-     * Prepare it before showing the ad, then pass the same ID only after Yandex
-     * confirms the reward and the ad has been dismissed.
+     * Prepare it before showing the ad, then pass the same ID only after the selected
+     * network confirms the reward and the ad has been dismissed.
      */
     private fun showAdminLinkRewardedAd() {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1894,7 +2050,6 @@ class MainActivity : ThemedActivity(),
 
     override fun onDestroy() {
         bannerFallbackTimeoutJob?.cancel()
-        bannerDiagnosticSnackbar?.dismiss()
         super.onDestroy()
         cloudNodeRuStoreSdk?.destroy()
         GroupManager.userInterface = null
@@ -1903,6 +2058,9 @@ class MainActivity : ThemedActivity(),
         rewardedAd?.setAdEventListener(null)
         rewardedAd = null
         rewardedAdLoader = null
+        vkRewardedAd?.setListener(null)
+        vkRewardedAd = null
+        pendingRewardedAction = null
         binding.bannerAdView.destroy()
         vkBannerAdView?.let { banner ->
             banner.destroy()
