@@ -1690,10 +1690,11 @@ class MainActivity : ThemedActivity(),
                         }
                     }
                 }
-                delay(1_000)
+                // Marzban usage and user review intervals are configured at 5 seconds.
+                // Poll the authoritative CloudNode API on the same cadence.
+                delay(5_000)
             }
         }
-    }
 
     private fun showFreeAccessExpiredDialogIfNeeded() {
         if (isFinishing || isDestroyed ||
