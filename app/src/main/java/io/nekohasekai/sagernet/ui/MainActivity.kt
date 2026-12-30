@@ -119,6 +119,7 @@ class MainActivity : ThemedActivity(),
     private var vkBannerLoaded = false
     private var vkBannerRetryJob: Job? = null
     private var yandexBannerLoaded = false
+    private var yandexBannerRequestStarted = false
     private var bannerFallbackTimeoutJob: Job? = null
 
     private data class VkBannerSlot(val id: Int, val adSize: MyTargetView.AdSize, val format: String)
@@ -189,9 +190,11 @@ class MainActivity : ThemedActivity(),
         binding.bannerAdView.visibility = View.INVISIBLE
         bannerFallbackTimeoutJob = lifecycleScope.launch {
             delay(1_000)
-            if (!isFinishing && !isDestroyed && !yandexBannerLoaded && !vkBannerLoaded && !vkBannerFallbackRequested) {
+            if (!isFinishing && !isDestroyed && !yandexBannerRequestStarted && !yandexBannerLoaded &&
+                !vkBannerLoaded && !vkBannerFallbackRequested
+            ) {
                 binding.bannerAdView.visibility = View.INVISIBLE
-                loadVkBannerFallback("тайм-аут инициализации/загрузки Яндекса — 1 секунда")
+                loadVkBannerFallback("тайм-аут инициализации Яндекса — 1 секунда")
             }
         }
         android.util.Log.i(
@@ -281,7 +284,20 @@ class MainActivity : ThemedActivity(),
                     "CloudNodeAds",
                     "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp, widthPx=$adWidthPx, viewHeightPx=${banner.height}, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}, density=${resources.displayMetrics.density}"
                 )
+                yandexBannerRequestStarted = true
+                bannerFallbackTimeoutJob?.cancel()
                 banner.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                if (!vkBannerFallbackRequested && !yandexBannerLoaded) {
+                    bannerFallbackTimeoutJob = lifecycleScope.launch {
+                        delay(1_000)
+                        if (!isFinishing && !isDestroyed && !yandexBannerLoaded &&
+                            !vkBannerLoaded && !vkBannerFallbackRequested
+                        ) {
+                            banner.visibility = View.INVISIBLE
+                            loadVkBannerFallback("тайм-аут ответа баннера Яндекса — 1 секунда")
+                        }
+                    }
+                }
             }
             loadRewardedAd()
         }
