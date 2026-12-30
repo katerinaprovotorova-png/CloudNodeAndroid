@@ -34,7 +34,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.my.target.ads.MyTargetView
 import com.my.target.ads.RewardedAd as VkRewardedAd
 import com.my.target.common.models.IAdLoadingError
-import com.my.target.common.models.Reward as VkReward
+import com.my.target.ads.Reward as VkReward
 import com.yandex.mobile.ads.banner.BannerAdEventListener
 import com.yandex.mobile.ads.banner.BannerAdSize
 import com.yandex.mobile.ads.common.AdError
