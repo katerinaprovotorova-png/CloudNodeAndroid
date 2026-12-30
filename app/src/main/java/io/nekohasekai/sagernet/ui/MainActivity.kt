@@ -870,6 +870,82 @@ class MainActivity : ThemedActivity(),
                     premiumSessionPrefs.edit()
                         .putBoolean("api_session_connect_requested", true)
                         .apply()
+                    connect.launch(null)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("CloudNodeConnect", "FAILED at stage: $stage", e)
+                // Do not leave an API-side session running when profile retrieval or import fails.
+                // If stop cannot be confirmed, preserve the marker so status polling retries it.
+                var stopConfirmed = false
+                try {
+                    api.post("/api/v1/session/abort")
+                    stopConfirmed = true
+                } catch (stopError: Exception) {
+                    android.util.Log.w("CloudNodeConnect", "Could not stop failed API session; cleanup will be retried", stopError)
+                }
+                premiumSessionPrefs.edit()
+                    .putBoolean("api_session_active", apiSessionStarted && !stopConfirmed)
+                    .putBoolean("api_session_premium", apiSessionStarted && !stopConfirmed && isPremium)
+                    .putBoolean("api_session_admin_link", apiSessionStarted && !stopConfirmed && adminLink)
+                    .putBoolean("api_session_connect_requested", false)
+                    .putBoolean("api_session_local_connected", false)
+                    .putBoolean("api_session_cleanup_pending", apiSessionStarted && !stopConfirmed)
+                    .putBoolean("premium_access_confirmed", false)
+                    .apply()
+                runOnUiThread {
+                    cloudNodeSessionStarting = false
+                    binding.fab.isEnabled = true
+                    cloudNodeHomeConnectButton?.isEnabled = true
+                    cloudNodeHomeConnectButton?.alpha = 1f
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle("Не удалось подключиться к сети")
+                        .setMessage("На каком этапе возникла ошибка:\n$stage\n\nПричина:\n${e.readableMessage}\n\nСделайте скриншот этого сообщения и пришлите его — по нему можно будет точно определить, что исправлять.")
+                        .setPositiveButton("Понятно", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun stopCloudNodeSession() {
+        if (!premiumSessionPrefs.getBoolean("api_session_active", false)) return
+        // Keep the marker until the server confirms the stop. The status poll
+        // retries this idempotent request if the device briefly loses network.
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                // Ordinary disconnect stops only the active session.
+                // The CloudNode Marzban user is retained until explicit link refusal.
+                io.nekohasekai.sagernet.CloudNodeApi(this@MainActivity)
+                    .post("/api/v1/session/stop")
+                premiumSessionPrefs.edit()
+                    .putBoolean("api_session_active", false)
+                    .putBoolean("api_session_premium", false)
+                    .putBoolean("api_session_admin_link", false)
+                    .putBoolean("api_session_connect_requested", false)
+                    .putBoolean("api_session_local_connected", false)
+                    .putBoolean("api_session_cleanup_pending", false)
+                    .apply()
+            } catch (e: Exception) {
+                android.util.Log.w("CloudNodeSession", "Не удалось подтвердить остановку сессии; повторим запрос", e)
+            }
+        }
+    }
+
+        // ================= PREMIUM: ЛИМИТ ОДНОЙ VPN-СЕССИИ =================
+
+    private fun showPremiumSessionLimitDialog() {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Время подключения завершено")
+            .setMessage("Один непрерывный сеанс Premium ограничен 60 минутами. Подписка и оставшийся трафик сохранены — можно подключиться снова.")
+            .setPositiveButton("Подключить снова") { _, _ ->
+                checkPaidStatus { isPaid ->
+                    runOnUiThread {
+                        if (isPaid && !DataStore.serviceState.canStop) {
+                            // A new Premium connection must obtain a fresh server-side session
+                            // and profile; never reconnect using the expired local profile.
+                            fetchAndConnectPremium()
+                        } else if (!isPaid) {
                         }
                     }
                 }
