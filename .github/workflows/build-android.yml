@@ -2,7 +2,7 @@ name: Build CloudNode APK
 
 on:
   push:
-    branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216", "cloudnode/home-stats-banner-20261227", "cloudnode/fix-admin-stats-rotation", "cloudnode/stats-only-from-430", "cloudnode/vk-banner-fallback-2174548", "cloudnode/banner-fix-2168217-2174548" ]
+    branches: [ "master", "main", "cloudnode/branding-cleanup", "cloudnode/android-fixes-20261216", "cloudnode/home-stats-banner-20261227", "cloudnode/fix-admin-stats-rotation", "cloudnode/stats-only-from-430", "cloudnode/vk-banner-fallback-2174548", "cloudnode/banner-fix-2168217-2174548", "cloudnode/banner-diagnostics-access" ]
   workflow_dispatch:
     inputs:
       cloudnode_api_base_url:
