@@ -228,7 +228,6 @@ class MainActivity : ThemedActivity(),
                         banner.visibility = View.VISIBLE
                         banner.post {
                             banner.requestLayout()
-                            banner.requestLayout()
                         }
                     }
                     override fun onAdFailedToLoad(error: AdRequestError) {
