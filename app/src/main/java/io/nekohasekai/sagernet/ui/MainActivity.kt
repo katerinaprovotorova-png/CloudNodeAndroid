@@ -1209,24 +1209,6 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(18) })
 
-            // Adaptive inline banner: up to 250dp, placed before the connection buttons.
-            val bannerSlot = android.widget.FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(18) }
-            }
-            cloudNodeBannerSlot = bannerSlot
-            (binding.bannerAdView.parent as? ViewGroup)?.removeView(binding.bannerAdView)
-            bannerSlot.addView(
-                binding.bannerAdView,
-                android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-            page.addView(bannerSlot)
-
             val connectButton = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
@@ -1280,11 +1262,26 @@ class MainActivity : ThemedActivity(),
             page.addView(donateButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ).apply { bottomMargin = dp(8) })
-            page.addView(actionButton("Диагностика рекламы (Яндекс)", {
-                showYandexBannerDiagnostics()
-            }), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-            ))
+
+            // Adaptive inline banner: up to 250dp, placed at the bottom of the home screen.
+            // It takes the former Yandex diagnostics button position and does not overlap controls.
+            val bannerSlot = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            cloudNodeBannerSlot = bannerSlot
+            (binding.bannerAdView.parent as? ViewGroup)?.removeView(binding.bannerAdView)
+            bannerSlot.addView(
+                binding.bannerAdView,
+                android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            page.addView(bannerSlot)
+
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
                 clipToPadding = false
