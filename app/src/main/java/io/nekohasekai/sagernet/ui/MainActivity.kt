@@ -184,13 +184,13 @@ class MainActivity : ThemedActivity(),
                 "CloudNodeAds",
                 "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
             )
-            cloudNodeBannerSlot?.doOnLayout { slot ->
+            binding.bannerAdView.doOnLayout { _ ->
                 val banner = binding.bannerAdView
                 if (isFinishing || isDestroyed) {
                     banner.destroy()
                     return@doOnLayout
                 }
-                val adWidthPx = slot.width.takeIf { it > 0 }
+                val adWidthPx = banner.width.takeIf { it > 0 }
                     ?: resources.displayMetrics.widthPixels
                 val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
                 val maxAdHeightDp = 250
@@ -228,6 +228,17 @@ class MainActivity : ThemedActivity(),
                         banner.post {
                             banner.requestLayout()
                             banner.bringToFront()
+                            val bannerHeight = banner.height
+                            val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                            cloudNodeHomeView?.setPadding(
+                                cloudNodeHomeView?.paddingLeft ?: 0,
+                                cloudNodeHomeView?.paddingTop ?: 0,
+                                cloudNodeHomeView?.paddingRight ?: 0,
+                                bannerHeight + extraMargin
+                            )
+                            val lp = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
+                            lp.bottomMargin = bannerHeight + extraMargin
+                            binding.stats.layoutParams = lp
                         }
                     }
                     override fun onAdFailedToLoad(error: AdRequestError) {
@@ -290,24 +301,17 @@ class MainActivity : ThemedActivity(),
         if (vkBannerRequestStarted || isFinishing || isDestroyed) return
         vkBannerRequestStarted = true
         android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
-        val bannerSlot = cloudNodeBannerSlot
         val vkBanner = layoutInflater.inflate(
             R.layout.view_vk_banner,
-            bannerSlot ?: binding.coordinator,
+            binding.coordinator,
             false
         ) as MyTargetView
         vkBannerAdView = vkBanner
-        vkBanner.layoutParams = if (bannerSlot != null) {
-            android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER_HORIZONTAL
-            )
-        } else {
-            CoordinatorLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+        vkBanner.layoutParams = CoordinatorLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         }
         vkBanner.setRefreshAd(false)
         vkBanner.setListener(object : MyTargetView.MyTargetViewListener {
@@ -324,23 +328,22 @@ class MainActivity : ThemedActivity(),
                 bannerWinner = "VK"
                 bannerFallbackTimeoutJob?.cancel()
                 binding.bannerAdView.visibility = View.GONE
-                val slot = cloudNodeBannerSlot
-                if (slot != null) {
-                    (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
-                    slot.addView(
-                        myTargetView,
-                        android.widget.FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        )
-                    )
-                } else {
-                    binding.coordinator.addView(myTargetView)
-                }
+                binding.coordinator.addView(myTargetView)
                 myTargetView.visibility = View.VISIBLE
                 myTargetView.post {
                     myTargetView.requestLayout()
                     myTargetView.bringToFront()
+                    val bannerHeight = myTargetView.height
+                    val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                    cloudNodeHomeView?.setPadding(
+                        cloudNodeHomeView?.paddingLeft ?: 0,
+                        cloudNodeHomeView?.paddingTop ?: 0,
+                        cloudNodeHomeView?.paddingRight ?: 0,
+                        bannerHeight + extraMargin
+                    )
+                    val statsParams = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
+                    statsParams.bottomMargin = bannerHeight + extraMargin
+                    binding.stats.layoutParams = statsParams
                 }
                 android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
             }
@@ -1115,7 +1118,6 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeTrafficSummary = "Данные сервера загружаются…"
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
-    private var cloudNodeBannerSlot: android.widget.FrameLayout? = null
 
     private fun showYandexBannerDiagnostics() {
         val details = buildString {
@@ -1263,24 +1265,11 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ).apply { bottomMargin = dp(8) })
 
-            // Adaptive inline banner: up to 250dp, placed at the bottom of the home screen.
-            // It takes the former Yandex diagnostics button position and does not overlap controls.
-            val bannerSlot = android.widget.FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(8) }
-            }
-            cloudNodeBannerSlot = bannerSlot
-            (binding.bannerAdView.parent as? ViewGroup)?.removeView(binding.bannerAdView)
-            bannerSlot.addView(
-                binding.bannerAdView,
-                android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-            page.addView(bannerSlot)
+            page.addView(actionButton("Диагностика рекламы", {
+                showYandexBannerDiagnostics()
+            }), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { topMargin = dp(8) })
 
             val scroll = ScrollView(this).apply {
                 isFillViewport = true
@@ -1297,6 +1286,7 @@ class MainActivity : ThemedActivity(),
         cloudNodeHomeView?.visibility = View.VISIBLE
         refreshAdminLinkUi()
         cloudNodeHomeView?.bringToFront()
+        binding.bannerAdView.bringToFront()
         // The CloudNode home screen replaces the legacy NekoBox controls.
         binding.fab.hide()
         binding.fabProgress.visibility = View.GONE
