@@ -83,13 +83,8 @@ jobs:
           test -s app/libs/libcore.aar || { echo "ERROR: libcore.aar missing or empty"; exit 1; }
           ls -lh app/libs/libcore.aar
       - name: Clean Build (retry transient repository errors)
-        env:
-          TRACER_PLUGIN_TOKEN: ${{ secrets.TRACER_PLUGIN_TOKEN }}
-          TRACER_APP_TOKEN: ${{ secrets.TRACER_APP_TOKEN }}
         run: |
           set -euo pipefail
-          : "${TRACER_PLUGIN_TOKEN:?Missing TRACER_PLUGIN_TOKEN Actions secret}"
-          : "${TRACER_APP_TOKEN:?Missing TRACER_APP_TOKEN Actions secret}"
           chmod +x gradlew
           for attempt in 1 2 3 4; do
             if ./gradlew clean --no-daemon --max-workers=2; then
@@ -106,8 +101,6 @@ jobs:
       - name: Build OSS Release APK
         env:
           BUILD_PLUGIN: none
-          TRACER_PLUGIN_TOKEN: ${{ secrets.TRACER_PLUGIN_TOKEN }}
-          TRACER_APP_TOKEN: ${{ secrets.TRACER_APP_TOKEN }}
           CLOUDNODE_API_BASE_URL: ${{ inputs.cloudnode_api_base_url }}
           CLOUDNODE_BANNER_AD_UNIT_ID: ${{ inputs.cloudnode_banner_ad_unit_id }}
           CLOUDNODE_REWARDED_AD_UNIT_ID: ${{ inputs.cloudnode_rewarded_ad_unit_id }}
