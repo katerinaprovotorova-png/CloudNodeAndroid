@@ -43,6 +43,7 @@ import com.yandex.mobile.ads.rewarded.RewardedAd
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener
 import com.yandex.mobile.ads.rewarded.RewardedAdLoader
 import com.yandex.mobile.ads.rewarded.RewardedAdLoadListener
+import kotlin.math.roundToInt
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.Key
@@ -192,10 +193,16 @@ class MainActivity : ThemedActivity(),
                     banner.destroy()
                     return@doOnLayout
                 }
-                val adWidthPx = slot.width.takeIf { it > 0 } ?: return@doOnLayout
-                val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
-                val maxAdHeightDp = 250
+                val displayMetrics = resources.displayMetrics
+                // Follow Yandex's adaptive inline sizing: use the measured slot width,
+                // falling back to the full display width if layout has not measured it yet.
+                val adWidthPx = slot.width.takeIf { it > 0 } ?: displayMetrics.widthPixels
+                val adWidthDp = (adWidthPx / displayMetrics.density).roundToInt()
+                // Yandex banner height: at least 50 dp and no more than 15% of screen height.
+                val screenHeightDp = (displayMetrics.heightPixels / displayMetrics.density).roundToInt()
+                val maxAdHeightDp = (screenHeightDp * 0.15f).roundToInt().coerceAtLeast(50)
                 banner.setAdSize(BannerAdSize.inline(this@MainActivity, adWidthDp, maxAdHeightDp))
+                banner.requestLayout()
                 yandexBannerState = "запрос отправлен"
                 yandexBannerLoadStartedAt = System.currentTimeMillis()
                 yandexBannerViewSize = "slot=${slot.width}x${slot.height}px; banner=${banner.width}x${banner.height}px; widthDp=$adWidthDp; maxHeightDp=$maxAdHeightDp"
