@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.net.Uri
@@ -295,6 +296,21 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Keep the existing Activity, rewarded-ad callback and loaded banner alive
+        // across rotation. Only ask the existing views to re-measure; do not reload ads.
+        binding.root.requestLayout()
+        binding.bannerAdView.requestLayout()
+        vkBannerAdView?.requestLayout()
+        cloudNodeHomeView?.requestLayout()
+        binding.stats.requestLayout()
+        android.util.Log.i(
+            "CloudNodeAds",
+            "Configuration changed without Activity recreation; rewarded flow and current banner retained"
+        )
+    }
+
     // VK and Yandex race independently for the same banner position. The rewarded-ad
     // flow remains Yandex-only and is intentionally not affected.
     private fun loadVkBannerFallback(reason: String) {
@@ -434,15 +450,22 @@ class MainActivity : ThemedActivity(),
         }
 
         ad.setAdEventListener(object : RewardedAdEventListener {
-            override fun onAdShown() {}
+            override fun onAdShown() {
+                android.util.Log.i("CloudNodeConnect", "Rewarded ad shown")
+            }
             override fun onAdClicked() {}
             override fun onAdImpression(impressionData: ImpressionData?) {}
 
             override fun onRewarded(reward: Reward) {
                 if (!rewardGranted) {
                     rewardGranted = true
-                    android.util.Log.i("CloudNodeConnect", "STEP 1: Yandex rewarded callback received")
+                    android.util.Log.i(
+                        "CloudNodeConnect",
+                        "STEP 1: Yandex rewarded callback received; type=${reward.type}, amount=${reward.amount}"
+                    )
                     continueIfAdFullyCompleted()
+                } else {
+                    android.util.Log.w("CloudNodeConnect", "Duplicate Yandex rewarded callback ignored")
                 }
             }
 
@@ -456,12 +479,19 @@ class MainActivity : ThemedActivity(),
 
             override fun onAdDismissed() {
                 adDismissed = true
+                android.util.Log.i(
+                    "CloudNodeConnect",
+                    "Rewarded ad dismissed; rewardGranted=$rewardGranted, activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
+                )
+                if (!rewardGranted) {
+                    android.util.Log.e(
+                        "CloudNodeConnect",
+                        "Yandex dismissed the rewarded ad without delivering onRewarded; access request correctly blocked"
+                    )
+                }
                 ad.setAdEventListener(null)
                 rewardedAd = null
-                if (!rewardGranted) {
-                } else {
-                    continueIfAdFullyCompleted()
-                }
+                continueIfAdFullyCompleted()
                 loadRewardedAd()
             }
         })
