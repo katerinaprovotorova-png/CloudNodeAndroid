@@ -47,6 +47,10 @@ android {
     
     defaultConfig {
         applicationId = "com.cloudnode.app"
+        // Only package native libraries required by Android phones.
+        ndk {
+            abiFilters += setOf("armeabi-v7a", "arm64-v8a")
+        }
         // Override only for isolated test builds, e.g.
         // ./gradlew assembleStandardRelease -PCLOUDNODE_API_BASE_URL=https://test-api.example
         val cloudNodeApiBaseUrl = providers.gradleProperty("CLOUDNODE_API_BASE_URL")
