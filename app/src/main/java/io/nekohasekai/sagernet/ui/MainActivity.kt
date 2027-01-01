@@ -1281,6 +1281,7 @@ class MainActivity : ThemedActivity(),
             .show()
     }
 
+    // Keep VK diagnostics independent from the Yandex banner report.
     private fun showVkBannerDiagnostics() {
         val details = buildString {
             appendLine("CloudNode — отдельная диагностика VK Баннера")
