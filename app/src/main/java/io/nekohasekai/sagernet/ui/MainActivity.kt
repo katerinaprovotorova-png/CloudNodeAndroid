@@ -440,6 +440,7 @@ class MainActivity : ThemedActivity(),
         fun continueIfAdFullyCompleted() {
             if (rewardGranted && adDismissed && !continuedAfterAd) {
                 continuedAfterAd = true
+                ad.setAdEventListener(null)
                 runOnUiThread {
                     afterAd()
                 }
@@ -480,14 +481,22 @@ class MainActivity : ThemedActivity(),
                     "CloudNodeConnect",
                     "Rewarded ad dismissed; rewardGranted=$rewardGranted, activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
                 )
-                if (!rewardGranted) {
-                    android.util.Log.e(
-                        "CloudNodeConnect",
-                        "Yandex dismissed the rewarded ad without delivering onRewarded; access request correctly blocked"
-                    )
-                }
-                ad.setAdEventListener(null)
                 rewardedAd = null
+                if (!rewardGranted) {
+                    android.util.Log.w(
+                        "CloudNodeConnect",
+                        "Ad dismissed before reward callback; keeping listener briefly for a delayed Yandex reward callback"
+                    )
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (!rewardGranted) {
+                            ad.setAdEventListener(null)
+                            android.util.Log.e(
+                                "CloudNodeConnect",
+                                "No Yandex reward callback received after ad dismissal; access remains blocked"
+                            )
+                        }
+                    }, 15_000L)
+                }
                 continueIfAdFullyCompleted()
                 loadRewardedAd()
             }
@@ -1656,17 +1665,18 @@ class MainActivity : ThemedActivity(),
                             // The server may expire access while the app is in the background.
                             // Stop only a tunnel that is actually connected; an idle app
                             // must retain the ability to show current remaining access.
-                            if (grantExpired && apiSessionTracked &&
-                                DataStore.serviceState == BaseService.State.Connected) {
-                                if (!premiumTracked) {
-                                    premiumSessionPrefs.edit()
-                                        .putBoolean("free_access_expired_prompt_pending", true)
-                                        .apply()
+                            if (grantExpired && !premiumTracked && (apiSessionTracked || sessionActive)) {
+                                // Preserve the renewal prompt as soon as the server confirms
+                                // expiry, even if Android has already stopped the local tunnel.
+                                premiumSessionPrefs.edit()
+                                    .putBoolean("free_access_expired_prompt_pending", true)
+                                    .apply()
+                                if (DataStore.serviceState == BaseService.State.Connected) {
+                                    // End the server session before stopping the local tunnel.
+                                    stopCloudNodeSession()
+                                    SagerNet.stopService()
                                 }
-                                // The API status check has detected expiry or traffic exhaustion.
-                                // End the server session before stopping the local tunnel.
-                                stopCloudNodeSession()
-                                SagerNet.stopService()
+                                showFreeAccessExpiredDialogIfNeeded()
                             }
                         }
                     } catch (e: Exception) {
