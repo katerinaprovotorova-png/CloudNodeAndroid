@@ -105,6 +105,9 @@ class MainActivity : ThemedActivity(),
     private var vkBannerAdView: MyTargetView? = null
     private var cloudNodeBannerSlot: android.widget.FrameLayout? = null
     private var vkBannerRequestStarted = false
+    private var vkBannerFallbackRequested = false
+    private var vkBannerLoaded = false
+    private var vkBannerRetryJob: Job? = null
     private var bannerWinner: String? = null
     private var yandexBannerLoaded = false
     private var yandexSdkInitState = "не запускалась"
@@ -130,7 +133,13 @@ class MainActivity : ThemedActivity(),
     // Production Yandex ad units for CloudNode app 20422645.
     private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
-    private val VK_BANNER_SLOT_ID = 2176428
+    private data class VkBannerSlot(val id: Int, val adSize: MyTargetView.AdSize, val format: String)
+    private fun vkBannerSlots(): List<VkBannerSlot> = listOf(
+        VkBannerSlot(2174548, MyTargetView.AdSize.ADSIZE_300x250, "300x250"),
+        VkBannerSlot(2177689, MyTargetView.AdSize.ADSIZE_728x90, "728x90"),
+        VkBannerSlot(2176428, MyTargetView.AdSize.ADSIZE_320x50, "320x50")
+    )
+    private val VK_REWARDED_SLOT_ID = 2177692
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -309,74 +318,122 @@ class MainActivity : ThemedActivity(),
     // VK and Yandex race independently for the same banner position. The rewarded-ad
     // flow remains Yandex-only and is intentionally not affected.
     private fun loadVkBannerFallback(reason: String) {
-        if (vkBannerRequestStarted || isFinishing || isDestroyed) return
-        vkBannerRequestStarted = true
-        android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
-        val bannerSlot = cloudNodeBannerSlot
-        val vkBanner = layoutInflater.inflate(
-            R.layout.view_vk_banner,
-            bannerSlot ?: binding.coordinator,
-            false
-        ) as MyTargetView
-        vkBannerAdView = vkBanner
-        vkBanner.layoutParams = if (bannerSlot != null) {
-            android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER_HORIZONTAL
-            )
-        } else {
-            CoordinatorLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+        if (vkBannerFallbackRequested || yandexBannerLoaded || vkBannerLoaded || isFinishing || isDestroyed) return
+        vkBannerFallbackRequested = true
+        bannerFallbackTimeoutJob?.cancel()
+        binding.bannerAdView.visibility = View.INVISIBLE
+        android.util.Log.i(
+            "CloudNodeAds",
+            "VK banner fallback sequence started: slots=${vkBannerSlots().joinToString { it.id.toString() }}, reason=$reason"
+        )
+        requestVkBannerSlot(0)
+    }
+
+    private fun requestVkBannerSlot(index: Int) {
+        if (isFinishing || isDestroyed || yandexBannerLoaded || vkBannerLoaded) return
+        if (index >= vkBannerSlots().size) {
+            android.util.Log.w("CloudNodeAds", "VK banner fallback finished: no fill from all three slots")
+            return
         }
+
+        val slot = vkBannerSlots()[index]
+        val vkBanner = MyTargetView(this)
+        vkBannerAdView?.let { previous ->
+            previous.destroy()
+            (previous.parent as? ViewGroup)?.removeView(previous)
+        }
+        vkBannerAdView = vkBanner
+        vkBanner.setSlotId(slot.id)
+        vkBanner.setAdSize(slot.adSize)
         vkBanner.setRefreshAd(false)
+        android.util.Log.i(
+            "CloudNodeAds",
+            "VK banner request started: slotId=${slot.id}, format=${slot.format}, attempt=${index + 1}/${vkBannerSlots().size}"
+        )
+
         vkBanner.setListener(object : MyTargetView.MyTargetViewListener {
+            private var callbackHandled = false
+
             override fun onLoad(myTargetView: MyTargetView) {
-                if (isFinishing || isDestroyed) {
+                if (callbackHandled) return
+                callbackHandled = true
+                if (isFinishing || isDestroyed || yandexBannerLoaded || vkBannerAdView !== myTargetView) {
                     myTargetView.destroy()
                     return
                 }
-                if (bannerWinner != null) {
-                    myTargetView.destroy()
-                    android.util.Log.i("CloudNodeAds", "VK banner loaded after winner=$bannerWinner; discarding late result")
-                    return
-                }
-                bannerWinner = "VK"
+
+                vkBannerLoaded = true
                 bannerFallbackTimeoutJob?.cancel()
-                binding.bannerAdView.visibility = View.GONE
-                val slot = cloudNodeBannerSlot
-                if (slot != null) {
-                    (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
-                    slot.addView(myTargetView, android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ))
-                } else {
-                    binding.coordinator.addView(myTargetView)
+                val params = CoordinatorLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.BOTTOM
                 }
+                (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
+                binding.coordinator.addView(myTargetView, params)
                 myTargetView.visibility = View.VISIBLE
-                myTargetView.post { myTargetView.requestLayout() }
-                android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
+                myTargetView.post {
+                    myTargetView.requestLayout()
+                    myTargetView.bringToFront()
+                    val bannerHeight = myTargetView.height
+                    val extraMargin = (8 * resources.displayMetrics.density).toInt()
+                    cloudNodeHomeView?.setPadding(
+                        cloudNodeHomeView?.paddingLeft ?: 0,
+                        cloudNodeHomeView?.paddingTop ?: 0,
+                        cloudNodeHomeView?.paddingRight ?: 0,
+                        bannerHeight + extraMargin
+                    )
+                    val statsParams = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
+                    statsParams.bottomMargin = bannerHeight + extraMargin
+                    binding.stats.layoutParams = statsParams
+                }
+                android.util.Log.i(
+                    "CloudNodeAds",
+                    "VK banner loaded and attached: slotId=${slot.id}, format=${slot.format}, size=${myTargetView.width}x${myTargetView.height}px"
+                )
             }
 
             override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
-                myTargetView.visibility = View.GONE
-                val errorText = adLoadingError.toString()
-                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$errorText")
+                if (callbackHandled) return
+                callbackHandled = true
+                if (yandexBannerLoaded || vkBannerLoaded) {
+                    myTargetView.destroy()
+                    (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
+                    return
+                }
+                android.util.Log.w(
+                    "CloudNodeAds",
+                    "VK banner no fill: slotId=${slot.id}, format=${slot.format}, error=$adLoadingError"
+                )
+                myTargetView.destroy()
+                (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
+                if (vkBannerAdView === myTargetView) vkBannerAdView = null
+                if (index + 1 < vkBannerSlots().size) {
+                    vkBannerRetryJob?.cancel()
+                    vkBannerRetryJob = lifecycleScope.launch {
+                        delay(1_000)
+                        requestVkBannerSlot(index + 1)
+                    }
+                } else {
+                    android.util.Log.w("CloudNodeAds", "VK banner fallback finished: all slots returned no fill")
+                }
             }
 
             override fun onShow(myTargetView: MyTargetView) {
-                android.util.Log.i("CloudNodeAds", "VK banner impression/show: slotId=$VK_BANNER_SLOT_ID")
+                android.util.Log.i(
+                    "CloudNodeAds",
+                    "VK banner impression/show: slotId=${slot.id}, format=${slot.format}"
+                )
             }
 
             override fun onClick(myTargetView: MyTargetView) {
-                android.util.Log.i("CloudNodeAds", "VK banner clicked: slotId=$VK_BANNER_SLOT_ID")
+                android.util.Log.i("CloudNodeAds", "VK banner clicked: slotId=${slot.id}")
             }
         })
         vkBanner.load()
     }
+
     // ================= ПРОВЕРКА PREMIUM ЧЕРЕЗ ИЗОЛИРОВАННЫЙ API =================
     private fun checkPaidStatus(onResult: (Boolean) -> Unit) {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1709,24 +1766,94 @@ class MainActivity : ThemedActivity(),
             .putBoolean("free_access_expired_prompt_pending", false)
             .apply()
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Бесплатный доступ завершён")
-             .setMessage(
-                if (premiumSessionPrefs.getBoolean("admin_link_active", false))
-                    "Час доступа или 5 ГБ закончились. Пользователь CloudNode сохранён. Чтобы продолжить, посмотрите новую рекламу."
-                else
-                    "30 минут или 250 МБ бесплатного доступа закончились. Чтобы продолжить пользоваться сетью, посмотрите новую короткую рекламу."
-            )
-            .setCancelable(false)
-            .setPositiveButton("Посмотреть рекламу") { _, _ ->
-                if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
+        val adminLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        lateinit var expiredDialog: androidx.appcompat.app.AlertDialog
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(28), dp(24), dp(20))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(20, 29, 48))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), android.graphics.Color.rgb(49, 75, 112))
+            }
+        }
+        val title = TextView(this).apply {
+            text = if (adminLink) "Сессия завершена" else "Бесплатная сессия завершена"
+            textSize = 21f
+            setTextColor(android.graphics.Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        val message = TextView(this).apply {
+            text = if (adminLink) {
+                "Время доступа или лимит трафика закончились. Чтобы продолжить, посмотрите рекламу."
+            } else {
+                "Лимит бесплатной сессии — 30 минут или 250 МБ, в зависимости от того, что наступит раньше. Посмотрите короткую рекламу, чтобы продолжить пользоваться сетью."
+            }
+            textSize = 15f
+            setTextColor(android.graphics.Color.rgb(211, 220, 235))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(22))
+        }
+        content.addView(title, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        content.addView(message, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val enableButton = Button(this).apply {
+            text = "▶  Включить"
+            isAllCaps = false
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(android.graphics.Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(39, 111, 235))
+                cornerRadius = dp(16).toFloat()
+            }
+            minHeight = dp(54)
+            setOnClickListener {
+                expiredDialog.dismiss()
+                if (adminLink) {
                     showAdminLinkRewardedAd()
                 } else {
                     showRewardedAd { fetchAndConnectTrialAfterReward() }
                 }
             }
-            .setNegativeButton("Позже", null)
-            .show()
+        }
+        content.addView(enableButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+        ))
+
+        val later = TextView(this).apply {
+            text = "Позже"
+            textSize = 14f
+            setTextColor(android.graphics.Color.rgb(170, 190, 218))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+            setOnClickListener { expiredDialog.dismiss() }
+        }
+        content.addView(later, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        expiredDialog = MaterialAlertDialogBuilder(this)
+            .setView(content)
+            .setCancelable(false)
+            .create()
+        expiredDialog.setOnShowListener {
+            expiredDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            expiredDialog.window?.setLayout(
+                resources.displayMetrics.widthPixels - dp(32),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        expiredDialog.show()
     }
 
     private fun showCloudNodeStats() {
