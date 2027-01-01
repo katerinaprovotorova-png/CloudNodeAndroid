@@ -1877,15 +1877,30 @@ class MainActivity : ThemedActivity(),
         cloudNodeHomeConnectButton?.isEnabled = true
         cloudNodeHomeConnectButton?.alpha = 1f
         if (it) {
-            // Android VPN permission was denied; no external one-hour timer may start.
-            if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
-                premiumSessionPrefs.edit()
-                    .putBoolean("external_profile_session_pending", false)
-                    .putLong("external_profile_session_expires_at", 0L)
-                    .apply()
+            // Some Android/OEM builds may return a non-OK activity result even though
+            // the VPN authorization is already active. Trust the system authorization
+            // state, not the result code alone.
+            if (android.net.VpnService.prepare(this) == null) {
+                android.util.Log.w(
+                    "CloudNodeVpnPermission",
+                    "Non-OK activity result, but VpnService.prepare() confirms authorization; starting VPN service"
+                )
+                SagerNet.startService()
+            } else {
+                android.util.Log.e(
+                    "CloudNodeVpnPermission",
+                    "VPN authorization is still required after non-OK activity result"
+                )
+                // Android VPN permission was not granted; no external one-hour timer may start.
+                if (premiumSessionPrefs.getBoolean("external_profile_active", false)) {
+                    premiumSessionPrefs.edit()
+                        .putBoolean("external_profile_session_pending", false)
+                        .putLong("external_profile_session_expires_at", 0L)
+                        .apply()
+                }
+                // Release a CloudNode server session if this was a CloudNode connection.
+                stopCloudNodeSession()
             }
-            // Release a CloudNode server session if this was a CloudNode connection.
-            stopCloudNodeSession()
         }
     }
 
