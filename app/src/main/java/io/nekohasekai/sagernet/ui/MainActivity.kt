@@ -383,6 +383,7 @@ class MainActivity : ThemedActivity(),
                 }
 
                 vkBannerLoaded = true
+                bannerWinner = "VK"
                 vkBannerState = "загружен"
                 vkBannerLoadDurationMs = System.currentTimeMillis() - vkBannerLoadStartedAt
                 vkBannerLastError = null
