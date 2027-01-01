@@ -99,12 +99,6 @@
 
         </io.nekohasekai.sagernet.widget.StatsBar>
 
-        <com.yandex.mobile.ads.banner.BannerAdView
-            android:id="@+id/bannerAdView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom" />
-
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
     <com.google.android.material.navigation.NavigationView

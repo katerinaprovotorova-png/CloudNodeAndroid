@@ -22,7 +22,6 @@ import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
 import androidx.coordinatorlayout.widget.CoordinatorLayout
-import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -31,8 +30,6 @@ import com.google.android.material.snackbar.Snackbar
 import com.my.target.ads.MyTargetView
 import com.my.target.common.MyTargetManager
 import com.my.target.common.models.IAdLoadingError
-import com.yandex.mobile.ads.banner.BannerAdEventListener
-import com.yandex.mobile.ads.banner.BannerAdSize
 import com.yandex.mobile.ads.common.AdError
 import com.yandex.mobile.ads.common.AdRequest
 import com.yandex.mobile.ads.common.AdRequestError
@@ -43,7 +40,6 @@ import com.yandex.mobile.ads.rewarded.RewardedAd
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener
 import com.yandex.mobile.ads.rewarded.RewardedAdLoader
 import com.yandex.mobile.ads.rewarded.RewardedAdLoadListener
-import kotlin.math.roundToInt
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.GroupType
 import io.nekohasekai.sagernet.Key
@@ -118,16 +114,6 @@ class MainActivity : ThemedActivity(),
     private var vkBannerLoaded = false
     private var vkBannerRetryJob: Job? = null
     private var bannerWinner: String? = null
-    private var yandexBannerLoaded = false
-    private var yandexSdkInitState = "не запускалась"
-    private var yandexSdkInitDurationMs: Long? = null
-    private var yandexBannerState = "ожидает загрузки"
-    private var yandexBannerErrorCode: Int? = null
-    private var yandexBannerErrorDescription: String? = null
-    private var yandexBannerLoadStartedAt = 0L
-    private var yandexBannerLoadDurationMs: Long? = null
-    private var yandexBannerViewSize = "ещё не создан"
-    private var bannerFallbackTimeoutJob: Job? = null
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
 
@@ -139,13 +125,11 @@ class MainActivity : ThemedActivity(),
         ADMIN_LINK("admin_link")
     }
 
-    // Production Yandex ad units for CloudNode app 20422645.
-    private val BANNER_AD_UNIT_ID = BuildConfig.CLOUDNODE_BANNER_AD_UNIT_ID
+    // Yandex is used only for rewarded ads; VK serves all banner placements.
     private val REWARDED_AD_UNIT_ID = BuildConfig.CLOUDNODE_REWARDED_AD_UNIT_ID
     private data class VkBannerSlot(val id: Int, val adSize: MyTargetView.AdSize, val format: String)
     private fun vkBannerSlots(): List<VkBannerSlot> = listOf(
         VkBannerSlot(2174548, MyTargetView.AdSize.ADSIZE_300x250, "300x250"),
-        VkBannerSlot(2177689, MyTargetView.AdSize.ADSIZE_728x90, "728x90"),
         VkBannerSlot(2176428, MyTargetView.AdSize.ADSIZE_320x50, "320x50")
     )
     private val VK_REWARDED_SLOT_ID = 2177692
@@ -167,9 +151,6 @@ class MainActivity : ThemedActivity(),
         navigation.menu.findItem(R.id.nav_settings)?.isVisible = false
 
         showCloudNodeHome()
-        // INVISIBLE keeps the banner in the layout pass so Yandex doOnLayout runs;
-        // GONE can prevent the initial request after Activity recreation.
-        binding.bannerAdView.visibility = View.INVISIBLE
         onBackPressedDispatcher.addCallback {
             if (binding.fragmentHolder.visibility == View.VISIBLE) {
                 showCloudNodeHome()
@@ -185,106 +166,12 @@ class MainActivity : ThemedActivity(),
         setContentView(binding.root)
         handleCloudNodeShortcut(intent)
 
-        // Request Yandex and VK banners in parallel; the first successful response wins.
-        bannerFallbackTimeoutJob = lifecycleScope.launch {
-            delay(8_000)
-            if (!isFinishing && !isDestroyed && bannerWinner == null) {
-                android.util.Log.w("CloudNodeAds", "No banner winner after 8 seconds; both requests remain independent")
-            }
-        }
-        yandexSdkInitState = "инициализация запущена"
-        val yandexInitStartedAt = System.currentTimeMillis()
-        android.util.Log.i(
-            "CloudNodeAds",
-            "Yandex initialization requested: appId=20422645, sdk=8.8.1, bannerUnit=$BANNER_AD_UNIT_ID"
-        )
+        // Initialize Yandex only for rewarded ads. All banners are loaded directly from VK.
         YandexAds.initialize(this) {
-            yandexSdkInitState = "инициализирован"
-            yandexSdkInitDurationMs = System.currentTimeMillis() - yandexInitStartedAt
-            android.util.Log.i(
-                "CloudNodeAds",
-                "Yandex initialization callback received; activityFinishing=$isFinishing, activityDestroyed=$isDestroyed"
-            )
-            cloudNodeBannerSlot?.doOnLayout { slot ->
-                val banner = binding.bannerAdView
-                if (isFinishing || isDestroyed) {
-                    banner.destroy()
-                    return@doOnLayout
-                }
-                val displayMetrics = resources.displayMetrics
-                // Follow Yandex's adaptive inline sizing: use the measured slot width,
-                // falling back to the full display width if layout has not measured it yet.
-                val adWidthPx = slot.width.takeIf { it > 0 } ?: displayMetrics.widthPixels
-                val adWidthDp = (adWidthPx / displayMetrics.density).roundToInt()
-                // Yandex banner height: at least 50 dp and no more than 15% of screen height.
-                val screenHeightDp = (displayMetrics.heightPixels / displayMetrics.density).roundToInt()
-                val maxAdHeightDp = (screenHeightDp * 0.15f).roundToInt().coerceAtLeast(50)
-                banner.setAdSize(BannerAdSize.inline(this@MainActivity, adWidthDp, maxAdHeightDp))
-                banner.requestLayout()
-                yandexBannerState = "запрос отправлен"
-                yandexBannerLoadStartedAt = System.currentTimeMillis()
-                yandexBannerViewSize = "slot=${slot.width}x${slot.height}px; banner=${banner.width}x${banner.height}px; widthDp=$adWidthDp; maxHeightDp=$maxAdHeightDp"
-                banner.setBannerAdEventListener(object : BannerAdEventListener {
-                    override fun onAdLoaded() {
-                        yandexBannerState = "загружен"
-                        yandexBannerErrorCode = null
-                        yandexBannerErrorDescription = null
-                        yandexBannerLoadDurationMs = System.currentTimeMillis() - yandexBannerLoadStartedAt
-                        yandexBannerViewSize = "slot=${slot.width}x${slot.height}px; banner=${banner.width}x${banner.height}px; widthDp=$adWidthDp; maxHeightDp=$maxAdHeightDp"
-                        if (bannerWinner != null) {
-                            banner.visibility = View.GONE
-                            banner.destroy()
-                            android.util.Log.i("CloudNodeAds", "Yandex banner loaded after winner=$bannerWinner; discarding late result")
-                            return
-                        }
-                        bannerWinner = "Yandex"
-                        yandexBannerLoaded = true
-                        bannerFallbackTimeoutJob?.cancel()
-                        vkBannerAdView?.let { it.visibility = View.GONE; it.destroy() }
-                        vkBannerAdView = null
-                        android.util.Log.i(
-                            "CloudNodeAds",
-                            "Banner loaded: unit=$BANNER_AD_UNIT_ID, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
-                        )
-                        if (isFinishing || isDestroyed) {
-                            banner.destroy()
-                            return
-                        }
-                        banner.visibility = View.VISIBLE
-                        banner.post {
-                            banner.requestLayout()
-                        }
-                    }
-                    override fun onAdFailedToLoad(error: AdRequestError) {
-                        yandexBannerState = "ошибка загрузки"
-                        yandexBannerErrorCode = error.code
-                        yandexBannerErrorDescription = error.description
-                        yandexBannerLoadDurationMs = System.currentTimeMillis() - yandexBannerLoadStartedAt
-                        android.util.Log.e(
-                            "CloudNodeAds",
-                            "Banner load failed: unit=$BANNER_AD_UNIT_ID, code=${error.code}, description=${error.description}, view=${banner.width}x${banner.height}px, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}"
-                        )
-                        banner.visibility = View.GONE
-                    }
-                    override fun onAdClicked() {
-                        android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
-                    }
-                    override fun onImpression(impressionData: ImpressionData?) {
-                        android.util.Log.i(
-                            "CloudNodeAds",
-                            "Banner impression: unit=$BANNER_AD_UNIT_ID, impressionData=$impressionData"
-                        )
-                    }
-                })
-                android.util.Log.i(
-                    "CloudNodeAds",
-                    "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp, widthPx=$adWidthPx, viewHeightPx=${banner.height}, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}, density=${resources.displayMetrics.density}"
-                )
-                banner.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
-            }
+            android.util.Log.i("CloudNodeAds", "Yandex SDK initialized for rewarded ads")
             loadRewardedAd()
         }
-        loadVkBannerFallback("параллельный запрос с Яндексом")
+        loadVkBannerFallback("запуск VK баннера")
 
         // Keep the live VPN state while the Activity is recreated (for example,
         // after screen rotation). The service callback will provide the actual state.
@@ -314,7 +201,6 @@ class MainActivity : ThemedActivity(),
         // Keep the existing Activity, rewarded-ad callback and loaded banner alive
         // across rotation. Only ask the existing views to re-measure; do not reload ads.
         binding.root.requestLayout()
-        binding.bannerAdView.requestLayout()
         vkBannerAdView?.requestLayout()
         cloudNodeHomeView?.requestLayout()
         binding.stats.requestLayout()
@@ -324,14 +210,11 @@ class MainActivity : ThemedActivity(),
         )
     }
 
-    // VK and Yandex race independently for the same banner position. The rewarded-ad
-    // flow remains Yandex-only and is intentionally not affected.
+    // VK is the only banner provider. Yandex remains dedicated to rewarded ads.
     private fun loadVkBannerFallback(reason: String) {
-        if (vkBannerFallbackRequested || yandexBannerLoaded || vkBannerLoaded || isFinishing || isDestroyed) return
+        if (vkBannerFallbackRequested || vkBannerLoaded || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
         vkBannerFallbackReason = reason
-        bannerFallbackTimeoutJob?.cancel()
-        binding.bannerAdView.visibility = View.INVISIBLE
         android.util.Log.i(
             "CloudNodeAds",
             "VK banner fallback sequence started: slots=${vkBannerSlots().joinToString { it.id.toString() }}, reason=$reason"
@@ -340,7 +223,7 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun requestVkBannerSlot(index: Int) {
-        if (isFinishing || isDestroyed || yandexBannerLoaded || vkBannerLoaded) return
+        if (isFinishing || isDestroyed || vkBannerLoaded) return
         if (index >= vkBannerSlots().size) {
             android.util.Log.w("CloudNodeAds", "VK banner fallback finished: no fill from all three slots")
             return
@@ -377,7 +260,7 @@ class MainActivity : ThemedActivity(),
             override fun onLoad(myTargetView: MyTargetView) {
                 if (callbackHandled) return
                 callbackHandled = true
-                if (isFinishing || isDestroyed || yandexBannerLoaded || vkBannerAdView !== myTargetView) {
+                if (isFinishing || isDestroyed || vkBannerAdView !== myTargetView) {
                     myTargetView.destroy()
                     return
                 }
@@ -389,31 +272,21 @@ class MainActivity : ThemedActivity(),
                 vkBannerLastError = null
                 vkBannerViewSize = "после ответа: ${myTargetView.width}x${myTargetView.height}px"
                 vkBannerAttemptHistory.add("Успех: слот ${slot.id}, формат ${slot.format}, ${vkBannerLoadDurationMs} мс")
-                bannerFallbackTimeoutJob?.cancel()
-                val params = CoordinatorLayout.LayoutParams(
+                val bannerHost = cloudNodeBannerSlot
+                if (bannerHost == null) {
+                    myTargetView.destroy()
+                    return
+                }
+                val params = android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = Gravity.BOTTOM
-                }
+                )
                 (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
-                binding.coordinator.addView(myTargetView, params)
+                bannerHost.addView(myTargetView, params)
                 myTargetView.visibility = View.VISIBLE
                 myTargetView.post {
                     myTargetView.requestLayout()
-                    myTargetView.bringToFront()
-                    val bannerHeight = myTargetView.height
-                    vkBannerViewSize = "добавлен в экран: ${myTargetView.width}x${myTargetView.height}px; высота=$bannerHeight px"
-                    val extraMargin = (8 * resources.displayMetrics.density).toInt()
-                    cloudNodeHomeView?.setPadding(
-                        cloudNodeHomeView?.paddingLeft ?: 0,
-                        cloudNodeHomeView?.paddingTop ?: 0,
-                        cloudNodeHomeView?.paddingRight ?: 0,
-                        bannerHeight + extraMargin
-                    )
-                    val statsParams = binding.stats.layoutParams as CoordinatorLayout.LayoutParams
-                    statsParams.bottomMargin = bannerHeight + extraMargin
-                    binding.stats.layoutParams = statsParams
+                    vkBannerViewSize = "под кнопками: " + myTargetView.width + "x" + myTargetView.height + "px"
                 }
                 android.util.Log.i(
                     "CloudNodeAds",
@@ -424,7 +297,7 @@ class MainActivity : ThemedActivity(),
             override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
                 if (callbackHandled) return
                 callbackHandled = true
-                if (yandexBannerLoaded || vkBannerLoaded) {
+                if (vkBannerLoaded) {
                     myTargetView.destroy()
                     (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
                     return
@@ -1254,35 +1127,7 @@ class MainActivity : ThemedActivity(),
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
 
-    private fun showYandexBannerDiagnostics() {
-        val details = buildString {
-            appendLine("CloudNode — диагностика Яндекс Баннера")
-            appendLine("Дата: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
-            appendLine("Приложение: ${BuildConfig.APPLICATION_ID}")
-            appendLine("Yandex App ID: 20422645")
-            appendLine("Yandex SDK: 8.8.1")
-            appendLine("Banner Unit ID: $BANNER_AD_UNIT_ID")
-            appendLine("SDK инициализация: $yandexSdkInitState")
-            appendLine("Время инициализации: ${yandexSdkInitDurationMs?.let { "$it мс" } ?: "нет данных"}")
-            appendLine("Состояние баннера: $yandexBannerState")
-            appendLine("Время загрузки: ${yandexBannerLoadDurationMs?.let { "$it мс" } ?: "нет данных"}")
-            appendLine("Размер View: $yandexBannerViewSize")
-            appendLine("Ошибка: ${yandexBannerErrorCode?.let { "код $it" } ?: "нет зарегистрированной ошибки"}")
-            appendLine("Описание: ${yandexBannerErrorDescription ?: "—"}")
-            appendLine("Победитель рекламного слота: ${bannerWinner ?: "пока нет"}")
-            appendLine("VK fallback запущен: $vkBannerRequestStarted")
-            appendLine("VK слоты: ${vkBannerSlots().joinToString { it.id.toString() }}")
-        }
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("CloudNode Yandex banner diagnostics", details))
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Диагностика Яндекс Баннера")
-            .setMessage(details + "\n\nДиагностика скопирована в буфер обмена.")
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
-    // Keep VK diagnostics independent from the Yandex banner report.
+    // VK banner diagnostics.
     private fun showVkBannerDiagnostics() {
         val details = buildString {
             appendLine("CloudNode — отдельная диагностика VK Баннера")
@@ -1433,12 +1278,6 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ).apply { bottomMargin = dp(8) })
 
-            page.addView(actionButton("Диагностика Яндекс Баннера", {
-                showYandexBannerDiagnostics()
-            }), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
-            ).apply { topMargin = dp(8) })
-
             page.addView(actionButton("Диагностика VK Баннера", {
                 showVkBannerDiagnostics()
             }), LinearLayout.LayoutParams(
@@ -1453,11 +1292,6 @@ class MainActivity : ThemedActivity(),
                 ).apply { topMargin = dp(12) }
             }
             cloudNodeBannerSlot = bannerSlot
-            (binding.bannerAdView.parent as? ViewGroup)?.removeView(binding.bannerAdView)
-            bannerSlot.addView(binding.bannerAdView, android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
             page.addView(bannerSlot)
 
             val scroll = ScrollView(this).apply {
@@ -2162,7 +1996,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
-        bannerFallbackTimeoutJob?.cancel()
+        vkBannerRetryJob?.cancel()
         super.onDestroy()
         cloudNodeRuStoreSdk?.destroy()
         GroupManager.userInterface = null
@@ -2171,7 +2005,6 @@ class MainActivity : ThemedActivity(),
         rewardedAd?.setAdEventListener(null)
         rewardedAd = null
         rewardedAdLoader = null
-        binding.bannerAdView.destroy()
         vkBannerAdView?.let { banner ->
             banner.destroy()
             (banner.parent as? ViewGroup)?.removeView(banner)

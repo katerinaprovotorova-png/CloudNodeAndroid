@@ -57,13 +57,9 @@ android {
             .orElse("https://api.cloudnodes.ru:8443")
             .get()
         buildConfigField("String", "CLOUDNODE_API_BASE_URL", "\"$cloudNodeApiBaseUrl\"")
-        val cloudNodeBannerAdUnitId = providers.gradleProperty("CLOUDNODE_BANNER_AD_UNIT_ID")
-            .orElse("R-M-20422645-1")
-            .get()
         val cloudNodeRewardedAdUnitId = providers.gradleProperty("CLOUDNODE_REWARDED_AD_UNIT_ID")
             .orElse("R-M-20422645-2")
             .get()
-        buildConfigField("String", "CLOUDNODE_BANNER_AD_UNIT_ID", "\"$cloudNodeBannerAdUnitId\"")
         buildConfigField("String", "CLOUDNODE_REWARDED_AD_UNIT_ID", "\"$cloudNodeRewardedAdUnitId\"")
     }
     
@@ -126,8 +122,6 @@ dependencies {
     implementation("com.yandex.android:mobileads:8.8.1")
     // Direct VK banner SDK for the Yandex-failure fallback.
     implementation("com.my.target:mytarget-sdk:5.45.3")
-    // Yandex Mediation adapter for VK Ads block 2168217.
-    implementation("com.yandex.ads.mediation:mobileads-mytarget:5.51.2.5")
 
     // RuStore in-app updates.
     implementation(platform("ru.rustore.sdk:bom:2026.12.01"))
