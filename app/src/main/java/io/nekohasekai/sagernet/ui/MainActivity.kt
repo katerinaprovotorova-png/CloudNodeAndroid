@@ -235,7 +235,10 @@ class MainActivity : ThemedActivity(),
                         )
                         bannerFallbackTimeoutJob?.cancel()
                         banner.visibility = View.GONE
-                        loadVkBannerFallback("ошибка Яндекса ${error.code}")
+                        lifecycleScope.launch {
+                            delay(1_000)
+                            loadVkBannerFallback("ошибка Яндекса ${error.code}")
+                        }
                     }
                     override fun onAdClicked() {
                         android.util.Log.i("CloudNodeAds", "Banner clicked: unit=$BANNER_AD_UNIT_ID")
