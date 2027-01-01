@@ -124,7 +124,7 @@ class BaseService {
                             prefs.edit()
                                 .putBoolean("free_access_expired_prompt_pending", true)
                                 .putBoolean("free_access_expiry_confirmed", true)
-                                .putBoolean("cloudnode_api_check_failed_since", false)
+                                .remove("cloudnode_api_check_failed_since")
                                 .apply()
                             // Stop the local Android VPN immediately after the server confirms
                             // expiry. Server-side cleanup runs independently and cannot delay it.
