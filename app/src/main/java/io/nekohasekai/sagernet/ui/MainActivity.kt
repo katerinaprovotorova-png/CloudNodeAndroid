@@ -118,6 +118,7 @@ class MainActivity : ThemedActivity(),
     private var vkBannerFallbackRequested = false
     private var yandexBannerLoaded = false
     private var bannerFallbackTimeoutJob: Job? = null
+    private val vkBannerSlotIds = listOf(2174548, 2177689, 2176428)
     private var cloudNodeRuStoreSdk: CloudNodeRuStoreSdk? = null
     private var ruStoreUpdateCheckStarted = false
 
@@ -190,10 +191,28 @@ class MainActivity : ThemedActivity(),
                     banner.destroy()
                     return@doOnLayout
                 }
-                val adWidthPx = banner.width.takeIf { it > 0 }
-                    ?: resources.displayMetrics.widthPixels
-                val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
-                banner.setAdSize(BannerAdSize.sticky(this, adWidthDp))
+                var requestedWidthDp = 0
+                fun updateAdaptiveBannerSize() {
+                    if (isFinishing || isDestroyed) return
+                    val adWidthPx = banner.width.takeIf { it > 0 }
+                        ?: resources.displayMetrics.widthPixels
+                    val adWidthDp = (adWidthPx / resources.displayMetrics.density).toInt()
+                    if (adWidthDp <= 0 || adWidthDp == requestedWidthDp) return
+                    requestedWidthDp = adWidthDp
+                    banner.setAdSize(BannerAdSize.sticky(this, adWidthDp))
+                    android.util.Log.i(
+                        "CloudNodeAds",
+                        "Yandex adaptive banner size recalculated: widthDp=$adWidthDp, widthPx=$adWidthPx"
+                    )
+                    banner.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                }
+                banner.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                    val newWidth = right - left
+                    val oldWidth = oldRight - oldLeft
+                    if (newWidth > 0 && newWidth != oldWidth) {
+                        banner.post { updateAdaptiveBannerSize() }
+                    }
+                }
                 banner.setBannerAdEventListener(object : BannerAdEventListener {
                     override fun onAdLoaded() {
                         if (vkBannerFallbackRequested) {
@@ -250,11 +269,7 @@ class MainActivity : ThemedActivity(),
                         )
                     }
                 })
-                android.util.Log.i(
-                    "CloudNodeAds",
-                    "Banner request started: unit=$BANNER_AD_UNIT_ID, widthDp=$adWidthDp, widthPx=$adWidthPx, viewHeightPx=${banner.height}, attached=${banner.isAttachedToWindow}, visibility=${banner.visibility}, density=${resources.displayMetrics.density}"
-                )
-                banner.loadAd(AdRequest.Builder(BANNER_AD_UNIT_ID).build())
+                updateAdaptiveBannerSize()
             }
             loadRewardedAd()
         }
@@ -292,16 +307,30 @@ class MainActivity : ThemedActivity(),
     }
 
     // Direct VK banner fallback; rewarded inventory is handled separately below.
+    // Try all configured formats sequentially in the agreed order.
     private fun loadVkBannerFallback(reason: String) {
         if (vkBannerFallbackRequested || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
         bannerFallbackTimeoutJob?.cancel()
         binding.bannerAdView.visibility = View.GONE
+        requestVkBannerSlot(0, reason)
+    }
 
-        android.util.Log.i("CloudNodeAds", "VK banner fallback request started: slotId=$VK_BANNER_SLOT_ID, reason=$reason")
+    private fun requestVkBannerSlot(index: Int, reason: String) {
+        if (isFinishing || isDestroyed) return
+        if (index >= vkBannerSlotIds.size) {
+            android.util.Log.w("CloudNodeAds", "All VK banner formats returned no ad; reason=$reason")
+            return
+        }
+
+        val slotId = vkBannerSlotIds[index]
+        android.util.Log.i(
+            "CloudNodeAds",
+            "VK banner fallback request started: slotId=$slotId, attempt=${index + 1}/${vkBannerSlotIds.size}, reason=$reason"
+        )
         val vkBanner = MyTargetView(this)
         vkBannerAdView = vkBanner
-        vkBanner.setSlotId(VK_BANNER_SLOT_ID)
+        vkBanner.setSlotId(slotId)
         vkBanner.setRefreshAd(false)
         vkBanner.setListener(object : MyTargetView.MyTargetViewListener {
             override fun onLoad(myTargetView: MyTargetView) {
@@ -333,20 +362,32 @@ class MainActivity : ThemedActivity(),
                     statsParams.bottomMargin = bannerHeight + extraMargin
                     binding.stats.layoutParams = statsParams
                 }
-                android.util.Log.i("CloudNodeAds", "VK banner loaded and attached: slotId=$VK_BANNER_SLOT_ID, size=${myTargetView.width}x${myTargetView.height}px")
+                android.util.Log.i(
+                    "CloudNodeAds",
+                    "VK banner loaded and attached: slotId=$slotId, size=${myTargetView.width}x${myTargetView.height}px"
+                )
             }
 
             override fun onNoAd(adLoadingError: IAdLoadingError, myTargetView: MyTargetView) {
-                myTargetView.visibility = View.GONE
-                android.util.Log.e("CloudNodeAds", "VK banner has no ad: slotId=$VK_BANNER_SLOT_ID, error=$adLoadingError")
+                android.util.Log.e(
+                    "CloudNodeAds",
+                    "VK banner has no ad: slotId=$slotId, error=$adLoadingError"
+                )
+                myTargetView.destroy()
+                (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
+                if (vkBannerAdView === myTargetView) vkBannerAdView = null
+                lifecycleScope.launch {
+                    delay(1_000)
+                    requestVkBannerSlot(index + 1, reason)
+                }
             }
 
             override fun onShow(myTargetView: MyTargetView) {
-                android.util.Log.i("CloudNodeAds", "VK banner impression/show: slotId=$VK_BANNER_SLOT_ID")
+                android.util.Log.i("CloudNodeAds", "VK banner impression/show: slotId=$slotId")
             }
 
             override fun onClick(myTargetView: MyTargetView) {
-                android.util.Log.i("CloudNodeAds", "VK banner clicked: slotId=$VK_BANNER_SLOT_ID")
+                android.util.Log.i("CloudNodeAds", "VK banner clicked: slotId=$slotId")
             }
         })
         vkBanner.load()
