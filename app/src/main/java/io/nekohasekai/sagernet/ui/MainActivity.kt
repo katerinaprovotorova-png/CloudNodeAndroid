@@ -1615,8 +1615,14 @@ class MainActivity : ThemedActivity(),
                                 .apply()
                         }
 
+                        premiumSessionPrefs.edit()
+                            .remove("cloudnode_api_check_failed_since")
+                            .putLong("cloudnode_api_last_success_at", System.currentTimeMillis())
+                            .apply()
+
                         runOnUiThread {
                             if (cloudNodeAccess && accessAvailable && remainingSeconds > 0L) {
+                                cloudNodeHomeStatus?.text = "●  В сети"
                                 cloudNodeTrafficSummary = trafficText
                                 cloudNodeHomeStats?.text = "Остаток времени: $timeText\n$trafficText"
                                 cloudNodeHomeStats?.visibility = if (
@@ -1658,14 +1664,16 @@ class MainActivity : ThemedActivity(),
                         }
                     } catch (e: Exception) {
                         android.util.Log.w("CloudNodeStats", "Не удалось обновить статус доступа", e)
+                        if (premiumSessionPrefs.getLong("cloudnode_api_check_failed_since", 0L) == 0L) {
+                            premiumSessionPrefs.edit()
+                                .putLong("cloudnode_api_check_failed_since", System.currentTimeMillis())
+                                .apply()
+                        }
                         runOnUiThread {
-                            // Keep the immediate placeholder or last successful server values
-                            // visible during a temporary API/network failure.
                             if (DataStore.serviceState == BaseService.State.Connected) {
-                                if (cloudNodeHomeStats?.text.isNullOrBlank()) {
-                                    cloudNodeHomeStats?.text =
-                                        "Остаток времени: загружаем данные сервера…\nТрафик: загружаем данные сервера…"
-                                }
+                                cloudNodeHomeStatus?.text = "●  VPN активно · проверка доступа недоступна"
+                                cloudNodeHomeStats?.text =
+                                    "Остаток времени: данные сервера временно недоступны\nТрафик: данные сервера временно недоступны"
                                 cloudNodeHomeStats?.visibility = View.VISIBLE
                             }
                         }
@@ -1799,7 +1807,10 @@ class MainActivity : ThemedActivity(),
         }
         binding.fab.changeState(state, DataStore.serviceState, animate)
         binding.stats.changeState(state)
-        cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected) {
+        cloudNodeHomeStatus?.text = if (state == BaseService.State.Connected &&
+            premiumSessionPrefs.getLong("cloudnode_api_check_failed_since", 0L) > 0L) {
+            "●  VPN активно · проверка доступа недоступна"
+        } else if (state == BaseService.State.Connected) {
             "●  В сети"
         } else if (state == BaseService.State.Connecting) {
             "◌  Ищем сеть..."
@@ -1969,6 +1980,13 @@ class MainActivity : ThemedActivity(),
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        if (DataStore.serviceState == BaseService.State.Connected &&
+            premiumSessionPrefs.getBoolean("api_session_active", false)) {
+            cloudNodeHomeStatus?.text = "◌  Проверяем доступ…"
+            cloudNodeHomeStats?.text =
+                "Остаток времени: обновляем данные…\nТрафик: обновляем данные…"
+            cloudNodeHomeStats?.visibility = View.VISIBLE
+        }
         startCloudNodeStatsPolling()
         startLocalAccessCountdown()
         window.decorView.post { showFreeAccessExpiredDialogIfNeeded() }

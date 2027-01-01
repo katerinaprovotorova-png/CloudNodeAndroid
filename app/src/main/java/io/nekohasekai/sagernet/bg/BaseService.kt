@@ -82,6 +82,82 @@ class BaseService {
         var connectingJob: Job? = null
         private val premiumSessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var premiumSessionJob: Job? = null
+        private var cloudNodeAccessMonitorJob: Job? = null
+
+        private fun startCloudNodeAccessMonitor(prefs: android.content.SharedPreferences) {
+            cloudNodeAccessMonitorJob?.cancel()
+            if (!prefs.getBoolean("api_session_active", false) ||
+                prefs.getBoolean("api_session_premium", false) ||
+                prefs.getBoolean("external_profile_active", false)
+            ) return
+
+            cloudNodeAccessMonitorJob = premiumSessionScope.launch {
+                val api = io.nekohasekai.sagernet.CloudNodeApi(SagerNet.application)
+                while (isActive && state == State.Connected) {
+                    try {
+                        val adminLinked = prefs.getBoolean("admin_link_active", false) ||
+                            prefs.getBoolean("api_session_admin_link", false)
+                        val access = withContext(Dispatchers.IO) {
+                            api.get(if (adminLinked) "/api/v1/admin-link/status" else "/api/v1/access/status")
+                        }
+                        val session = withContext(Dispatchers.IO) {
+                            api.get("/api/v1/session/status")
+                        }
+
+                        val sessionActive = session.optBoolean("active", false)
+                        val remainingSeconds = if (sessionActive) {
+                            session.optLong("remaining_seconds", access.optLong("remaining_seconds", 0L))
+                        } else {
+                            access.optLong("remaining_seconds", 0L)
+                        }.coerceAtLeast(0L)
+                        val trafficLimit = access.optLong("traffic_limit_bytes", 0L).coerceAtLeast(0L)
+                        val trafficUsed = access.optLong("traffic_used_bytes", 0L).coerceAtLeast(0L)
+                        val grantExpired = remainingSeconds <= 0L ||
+                            (trafficLimit > 0L && trafficUsed >= trafficLimit)
+
+                        prefs.edit()
+                            .remove("cloudnode_api_check_failed_since")
+                            .putLong("cloudnode_api_last_success_at", System.currentTimeMillis())
+                            .apply()
+
+                        if (grantExpired) {
+                            prefs.edit()
+                                .putBoolean("free_access_expired_prompt_pending", true)
+                                .putBoolean("free_access_expiry_confirmed", true)
+                                .putBoolean("cloudnode_api_check_failed_since", false)
+                                .apply()
+                            // Stop the local Android VPN immediately after the server confirms
+                            // expiry. Server-side cleanup runs independently and cannot delay it.
+                            service.stopRunner(false, "Бесплатный доступ завершён")
+                            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                                try {
+                                    api.post("/api/v1/session/stop")
+                                    prefs.edit()
+                                        .putBoolean("api_session_active", false)
+                                        .putBoolean("api_session_premium", false)
+                                        .putBoolean("api_session_admin_link", false)
+                                        .putBoolean("api_session_connect_requested", false)
+                                        .putBoolean("api_session_local_connected", false)
+                                        .putBoolean("api_session_cleanup_pending", false)
+                                        .apply()
+                                } catch (e: Exception) {
+                                    android.util.Log.w("CloudNodeSession", "Expired session cleanup will be retried", e)
+                                }
+                            }
+                            break
+                        }
+                    } catch (e: Exception) {
+                        if (prefs.getLong("cloudnode_api_check_failed_since", 0L) == 0L) {
+                            prefs.edit()
+                                .putLong("cloudnode_api_check_failed_since", System.currentTimeMillis())
+                                .apply()
+                        }
+                        android.util.Log.w("CloudNodeSession", "Background access check failed; VPN remains active pending authoritative status", e)
+                    }
+                    delay(5_000L)
+                }
+            }
+        }
 
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
@@ -91,6 +167,7 @@ class BaseService {
             val prefs = SagerNet.application.getSharedPreferences("cloudnode_session", Context.MODE_PRIVATE)
             if (s == State.Connected) {
                 premiumSessionJob?.cancel()
+                startCloudNodeAccessMonitor(prefs)
                 val premiumAccess = prefs.getBoolean("premium_access_confirmed", false)
                 // A third-party session is armed only by MainActivity after a
                 // completed rewarded ad. Start its local one-hour clock here,
@@ -141,6 +218,8 @@ class BaseService {
             } else if (s == State.Stopping || s == State.Stopped) {
                 premiumSessionJob?.cancel()
                 premiumSessionJob = null
+                cloudNodeAccessMonitorJob?.cancel()
+                cloudNodeAccessMonitorJob = null
                 if (s == State.Stopped) {
                     prefs.edit()
                         .remove("premium_session_expires_at")
