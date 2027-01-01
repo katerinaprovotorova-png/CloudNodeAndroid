@@ -1847,24 +1847,191 @@ class MainActivity : ThemedActivity(),
             .putBoolean("free_access_expired_prompt_pending", false)
             .apply()
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Бесплатный доступ завершён")
-             .setMessage(
-                if (premiumSessionPrefs.getBoolean("admin_link_active", false))
-                    "Час доступа или 5 ГБ закончились. Пользователь CloudNode сохранён. Чтобы продолжить, посмотрите новую рекламу."
-                else
-                    "30 минут или 250 МБ бесплатного доступа закончились. Чтобы продолжить пользоваться сетью, посмотрите новую короткую рекламу."
+        val isAdminLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        fun roundedBackground(
+            colors: IntArray,
+            radiusDp: Int,
+            strokeColor: Int? = null,
+            strokeWidthDp: Int = 1
+        ) = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            colors
+        ).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+            if (strokeColor != null) setStroke(dp(strokeWidthDp), strokeColor)
+        }
+
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(20), dp(24), dp(18))
+            background = roundedBackground(
+                intArrayOf(android.graphics.Color.rgb(4, 18, 43), android.graphics.Color.rgb(3, 13, 32)),
+                0
             )
-            .setCancelable(false)
-            .setPositiveButton("Посмотреть рекламу") { _, _ ->
-                if (premiumSessionPrefs.getBoolean("admin_link_active", false)) {
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(page, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+
+        val brand = TextView(this).apply {
+            text = "☁ CloudNode"
+            textSize = 29f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.01f
+        }
+        page.addView(brand, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
+        ))
+
+        val topSpace = View(this)
+        page.addView(topSpace, LinearLayout.LayoutParams(1, 0, 0.7f))
+
+        val symbol = TextView(this).apply {
+            text = "◷"
+            textSize = 92f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(31, 174, 255))
+            setTypeface(typeface, android.graphics.Typeface.NORMAL)
+        }
+        page.addView(symbol, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(142)
+        ))
+
+        val title = TextView(this).apply {
+            text = "Бесплатная сессия\\nзавершена"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(14), 0, dp(8))
+        }
+        page.addView(title, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val subtitle = TextView(this).apply {
+            text = if (isAdminLink)
+                "Хотите продолжить пользоваться CloudNode?"
+            else
+                "Хотите продолжить пользоваться CloudNode?"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(198, 211, 232))
+            setPadding(dp(8), dp(8), dp(8), dp(24))
+        }
+        page.addView(subtitle)
+
+        val offer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = roundedBackground(
+                intArrayOf(android.graphics.Color.rgb(17, 43, 86), android.graphics.Color.rgb(14, 36, 73)),
+                24,
+                android.graphics.Color.rgb(27, 62, 115)
+            )
+        }
+        val playIcon = TextView(this).apply {
+            text = "▶"
+            textSize = 29f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            background = roundedBackground(
+                intArrayOf(android.graphics.Color.rgb(14, 133, 239), android.graphics.Color.rgb(0, 103, 213)),
+                16
+            )
+        }
+        offer.addView(playIcon, LinearLayout.LayoutParams(dp(66), dp(66)))
+        val offerText = TextView(this).apply {
+            text = "Посмотрите короткую рекламу\\nи продолжите бесплатно"
+            textSize = 17f
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(dp(16), 0, 0, 0)
+        }
+        offer.addView(offerText, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        page.addView(offer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        val continueButton = TextView(this).apply {
+            text = "▶   Включить"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = roundedBackground(
+                intArrayOf(android.graphics.Color.rgb(24, 166, 255), android.graphics.Color.rgb(0, 111, 244)),
+                40
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                dialog.dismiss()
+                if (isAdminLink) {
                     showAdminLinkRewardedAd()
                 } else {
                     showRewardedAd { fetchAndConnectTrialAfterReward() }
                 }
             }
-            .setNegativeButton("Позже", null)
-            .show()
+        }
+        page.addView(continueButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(78)
+        ).apply { topMargin = dp(24) })
+
+        val note = TextView(this).apply {
+            text = "После просмотра рекламы подключение возобновится"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(151, 169, 198))
+            setPadding(dp(8), dp(22), dp(8), dp(8))
+        }
+        page.addView(note)
+
+        val later = TextView(this).apply {
+            text = "Позже"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.rgb(151, 169, 198))
+            setPadding(dp(20), dp(14), dp(20), dp(8))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { dialog.dismiss() }
+        }
+        page.addView(later, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val bottomSpace = View(this)
+        page.addView(bottomSpace, LinearLayout.LayoutParams(1, 0, 0.5f))
+
+        dialog.setContentView(scroll)
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.show()
+        dialog.window?.apply {
+            setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundDrawableResource(android.R.color.transparent)
+            statusBarColor = android.graphics.Color.rgb(4, 18, 43)
+            navigationBarColor = android.graphics.Color.rgb(0, 0, 0)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        }
     }
 
     private fun showCloudNodeStats() {
