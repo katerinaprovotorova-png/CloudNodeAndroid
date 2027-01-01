@@ -619,6 +619,12 @@ class MainActivity : ThemedActivity(),
 
     private fun handleCloudNodeConnectClick() {
         if (DataStore.serviceState.canStop) {
+            // A user-requested disconnect is not a free-session expiry.
+            premiumSessionPrefs.edit()
+                .putBoolean("manual_disconnect_requested", true)
+                .putBoolean("free_access_expired_prompt_pending", false)
+                .putBoolean("free_access_expiry_confirmed", false)
+                .apply()
             // Notify the isolated API immediately; the local tunnel must stop
             // even if the API is temporarily unreachable.
             stopCloudNodeSession()
@@ -804,6 +810,9 @@ class MainActivity : ThemedActivity(),
         cloudNodeSessionStarting = true
         premiumSessionPrefs.edit()
             .putBoolean("open_telegram_after_vpn_connect", false)
+            .putBoolean("manual_disconnect_requested", false)
+            .putBoolean("free_access_expired_prompt_pending", false)
+            .putBoolean("free_access_expiry_confirmed", false)
             .apply()
         runOnUiThread {
             binding.fab.isEnabled = false
@@ -1717,16 +1726,21 @@ class MainActivity : ThemedActivity(),
                             // The backend is authoritative. If the grant or its session
                             // expired while the app was in background, stop the local
                             // Android tunnel immediately after the next status refresh.
-                            val grantExpired = !accessAvailable || remainingSeconds <= 0L ||
+                            val manualDisconnectRequested =
+                                premiumSessionPrefs.getBoolean("manual_disconnect_requested", false)
+                            // "available" may become false after a normal user disconnect.
+                            // Only exhausted time or traffic means the free grant expired.
+                            val grantExpired = remainingSeconds <= 0L ||
                                 (limit > 0L && remaining <= 0L)
                             // The server may expire access while the app is in the background.
                             // Stop only a tunnel that is actually connected; an idle app
                             // must retain the ability to show current remaining access.
-                            if (grantExpired && !premiumTracked && (apiSessionTracked || sessionActive)) {
-                                // Preserve the renewal prompt as soon as the server confirms
-                                // expiry, even if Android has already stopped the local tunnel.
+                            if (grantExpired && !manualDisconnectRequested && !premiumTracked &&
+                                (apiSessionTracked || sessionActive)) {
+                                // Save a prompt only after an actual time/traffic limit is exhausted.
                                 premiumSessionPrefs.edit()
                                     .putBoolean("free_access_expired_prompt_pending", true)
+                                    .putBoolean("free_access_expiry_confirmed", true)
                                     .apply()
                                 if (DataStore.serviceState == BaseService.State.Connected) {
                                     // End the server session before stopping the local tunnel.
@@ -1760,10 +1774,12 @@ class MainActivity : ThemedActivity(),
 
     private fun showFreeAccessExpiredDialogIfNeeded() {
         if (isFinishing || isDestroyed ||
-            !premiumSessionPrefs.getBoolean("free_access_expired_prompt_pending", false)) return
+            !premiumSessionPrefs.getBoolean("free_access_expired_prompt_pending", false) ||
+            !premiumSessionPrefs.getBoolean("free_access_expiry_confirmed", false)) return
 
         premiumSessionPrefs.edit()
             .putBoolean("free_access_expired_prompt_pending", false)
+            .putBoolean("free_access_expiry_confirmed", false)
             .apply()
 
         val adminLink = premiumSessionPrefs.getBoolean("admin_link_active", false)
@@ -1792,7 +1808,7 @@ class MainActivity : ThemedActivity(),
             text = if (adminLink) {
                 "Время доступа или лимит трафика закончились. Чтобы продолжить, посмотрите рекламу."
             } else {
-                "Лимит бесплатной сессии — 30 минут или 250 МБ, в зависимости от того, что наступит раньше. Посмотрите короткую рекламу, чтобы продолжить пользоваться сетью."
+                "Хотите продолжить пользоваться CloudNode?\n\nЛимит бесплатной сессии — 30 минут или 250 МБ, в зависимости от того, что наступит раньше.\n\nПосмотрите короткую рекламу и снова подключитесь к сети."
             }
             textSize = 15f
             setTextColor(android.graphics.Color.rgb(211, 220, 235))
