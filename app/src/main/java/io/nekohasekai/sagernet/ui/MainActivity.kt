@@ -1238,7 +1238,7 @@ class MainActivity : ThemedActivity(),
             appendLine("Описание: ${yandexBannerErrorDescription ?: "—"}")
             appendLine("Победитель рекламного слота: ${bannerWinner ?: "пока нет"}")
             appendLine("VK fallback запущен: $vkBannerRequestStarted")
-            appendLine("VK слот: $VK_BANNER_SLOT_ID")
+            appendLine("VK слоты: ${vkBannerSlots().joinToString { it.id.toString() }}")
         }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText("CloudNode Yandex banner diagnostics", details))
