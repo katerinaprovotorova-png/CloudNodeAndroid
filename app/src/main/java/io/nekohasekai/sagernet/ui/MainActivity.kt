@@ -106,6 +106,15 @@ class MainActivity : ThemedActivity(),
     private var cloudNodeBannerSlot: android.widget.FrameLayout? = null
     private var vkBannerRequestStarted = false
     private var vkBannerFallbackRequested = false
+    private var vkBannerFallbackReason = "не запускался"
+    private var vkBannerState = "ожидает запроса"
+    private var vkBannerCurrentSlotId: Int? = null
+    private var vkBannerCurrentFormat: String? = null
+    private var vkBannerLastError: String? = null
+    private var vkBannerLoadStartedAt = 0L
+    private var vkBannerLoadDurationMs: Long? = null
+    private var vkBannerViewSize = "ещё не создан"
+    private val vkBannerAttemptHistory = mutableListOf<String>()
     private var vkBannerLoaded = false
     private var vkBannerRetryJob: Job? = null
     private var bannerWinner: String? = null
@@ -320,6 +329,7 @@ class MainActivity : ThemedActivity(),
     private fun loadVkBannerFallback(reason: String) {
         if (vkBannerFallbackRequested || yandexBannerLoaded || vkBannerLoaded || isFinishing || isDestroyed) return
         vkBannerFallbackRequested = true
+        vkBannerFallbackReason = reason
         bannerFallbackTimeoutJob?.cancel()
         binding.bannerAdView.visibility = View.INVISIBLE
         android.util.Log.i(
@@ -343,6 +353,16 @@ class MainActivity : ThemedActivity(),
             (previous.parent as? ViewGroup)?.removeView(previous)
         }
         vkBannerAdView = vkBanner
+        vkBannerRequestStarted = true
+        vkBannerState = "запрос отправлен"
+        vkBannerCurrentSlotId = slot.id
+        vkBannerCurrentFormat = slot.format
+        vkBannerLastError = null
+        vkBannerLoadStartedAt = System.currentTimeMillis()
+        vkBannerLoadDurationMs = null
+        vkBannerViewSize = "до загрузки: ${vkBanner.width}x${vkBanner.height}px; формат=${slot.format}"
+        vkBannerAttemptHistory.add("Запрос: слот ${slot.id}, формат ${slot.format}, попытка ${index + 1}")
+        if (vkBannerAttemptHistory.size > 12) vkBannerAttemptHistory.removeAt(0)
         vkBanner.setSlotId(slot.id)
         vkBanner.setAdSize(slot.adSize)
         vkBanner.setRefreshAd(false)
@@ -363,6 +383,11 @@ class MainActivity : ThemedActivity(),
                 }
 
                 vkBannerLoaded = true
+                vkBannerState = "загружен"
+                vkBannerLoadDurationMs = System.currentTimeMillis() - vkBannerLoadStartedAt
+                vkBannerLastError = null
+                vkBannerViewSize = "после ответа: ${myTargetView.width}x${myTargetView.height}px"
+                vkBannerAttemptHistory.add("Успех: слот ${slot.id}, формат ${slot.format}, ${vkBannerLoadDurationMs} мс")
                 bannerFallbackTimeoutJob?.cancel()
                 val params = CoordinatorLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -377,6 +402,7 @@ class MainActivity : ThemedActivity(),
                     myTargetView.requestLayout()
                     myTargetView.bringToFront()
                     val bannerHeight = myTargetView.height
+                    vkBannerViewSize = "добавлен в экран: ${myTargetView.width}x${myTargetView.height}px; высота=$bannerHeight px"
                     val extraMargin = (8 * resources.displayMetrics.density).toInt()
                     cloudNodeHomeView?.setPadding(
                         cloudNodeHomeView?.paddingLeft ?: 0,
@@ -402,6 +428,11 @@ class MainActivity : ThemedActivity(),
                     (myTargetView.parent as? ViewGroup)?.removeView(myTargetView)
                     return
                 }
+                vkBannerState = "нет рекламы в слоте"
+                vkBannerLoadDurationMs = System.currentTimeMillis() - vkBannerLoadStartedAt
+                vkBannerLastError = adLoadingError.toString()
+                vkBannerViewSize = "при отказе: ${myTargetView.width}x${myTargetView.height}px"
+                vkBannerAttemptHistory.add("Нет рекламы: слот ${slot.id}, формат ${slot.format}, ошибка=$adLoadingError, ${vkBannerLoadDurationMs} мс")
                 android.util.Log.w(
                     "CloudNodeAds",
                     "VK banner no fill: slotId=${slot.id}, format=${slot.format}, error=$adLoadingError"
@@ -416,6 +447,7 @@ class MainActivity : ThemedActivity(),
                         requestVkBannerSlot(index + 1)
                     }
                 } else {
+                    vkBannerState = "нет рекламы во всех слотах"
                     android.util.Log.w("CloudNodeAds", "VK banner fallback finished: all slots returned no fill")
                 }
             }
@@ -1249,6 +1281,38 @@ class MainActivity : ThemedActivity(),
             .show()
     }
 
+    private fun showVkBannerDiagnostics() {
+        val details = buildString {
+            appendLine("CloudNode — отдельная диагностика VK Баннера")
+            appendLine("Дата: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
+            appendLine("Приложение: ${BuildConfig.APPLICATION_ID}")
+            appendLine("VK Ads SDK: 5.45.3 (MyTargetView)")
+            appendLine("Состояние VK fallback: ${if (vkBannerFallbackRequested) "запущен" else "не запускался"}")
+            appendLine("Причина запуска: $vkBannerFallbackReason")
+            appendLine("Запрос VK отправлялся: $vkBannerRequestStarted")
+            appendLine("Состояние последнего запроса: $vkBannerState")
+            appendLine("Текущий слот: ${vkBannerCurrentSlotId ?: "нет"}")
+            appendLine("Формат: ${vkBannerCurrentFormat ?: "нет"}")
+            appendLine("Время ответа: ${vkBannerLoadDurationMs?.let { "$it мс" } ?: "нет данных"}")
+            appendLine("Размер View: $vkBannerViewSize")
+            appendLine("Ошибка последнего запроса: ${vkBannerLastError ?: "нет"}")
+            appendLine("Баннер загружен: $vkBannerLoaded")
+            appendLine("Победитель рекламного слота: ${bannerWinner ?: "пока нет"}")
+            appendLine("Все настроенные слоты:")
+            vkBannerSlots().forEach { appendLine("• ${it.id} — ${it.format}") }
+            appendLine("История запросов и ответов:")
+            if (vkBannerAttemptHistory.isEmpty()) appendLine("нет событий")
+            else vkBannerAttemptHistory.forEach { appendLine("• $it") }
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("CloudNode VK banner diagnostics", details))
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Диагностика VK Баннера")
+            .setMessage(details + "\n\nДиагностика скопирована в буфер обмена.")
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
     private fun showCloudNodeHome() {
         binding.fragmentHolder.visibility = View.GONE
         if (cloudNodeHomeView == null) {
@@ -1367,8 +1431,14 @@ class MainActivity : ThemedActivity(),
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ).apply { bottomMargin = dp(8) })
 
-            page.addView(actionButton("Диагностика рекламы", {
+            page.addView(actionButton("Диагностика Яндекс Баннера", {
                 showYandexBannerDiagnostics()
+            }), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { topMargin = dp(8) })
+
+            page.addView(actionButton("Диагностика VK Баннера", {
+                showVkBannerDiagnostics()
             }), LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ).apply { topMargin = dp(8) })
