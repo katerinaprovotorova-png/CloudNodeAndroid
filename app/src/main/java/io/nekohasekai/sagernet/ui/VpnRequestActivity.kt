@@ -40,7 +40,16 @@ class VpnRequestActivity : AppCompatActivity() {
     }
 
     private val connect = registerForActivityResult(StartService()) {
-        if (it) Toast.makeText(this, R.string.vpn_permission_denied, Toast.LENGTH_LONG).show()
+        if (it) {
+            // Verify the actual system authorization state instead of relying
+            // only on the activity result code (OEMs may differ in result behavior).
+            if (VpnService.prepare(this) == null) {
+                Logs.w("Non-OK VPN permission result, but VpnService.prepare() confirms authorization")
+                SagerNet.startService()
+            } else {
+                Toast.makeText(this, R.string.vpn_permission_denied, Toast.LENGTH_LONG).show()
+            }
+        }
         finish()
     }
 
@@ -72,7 +81,7 @@ class VpnRequestActivity : AppCompatActivity() {
                 SagerNet.startService()
                 false
             } else {
-                Logs.e("Failed to start VpnService: $intent")
+                Logs.e("VPN permission activity returned non-OK result: resultCode=$resultCode, data=$intent")
                 true
             }
     }
