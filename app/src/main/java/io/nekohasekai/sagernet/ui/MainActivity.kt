@@ -1910,7 +1910,7 @@ class MainActivity : ThemedActivity(),
         ))
 
         val title = TextView(this).apply {
-            text = "Бесплатная сессия\\nзавершена"
+            text = if (isAdminLink) "Доступ завершён" else "Бесплатная сессия\nзавершена"
             textSize = 30f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.WHITE)
@@ -1923,9 +1923,9 @@ class MainActivity : ThemedActivity(),
 
         val subtitle = TextView(this).apply {
             text = if (isAdminLink)
-                "Хотите продолжить пользоваться CloudNode?"
+                "Час доступа или 5 ГБ закончились. Ссылка CloudNode сохранена."
             else
-                "Хотите продолжить пользоваться CloudNode?"
+                "30 минут или 250 МБ бесплатного доступа закончились."
             textSize = 19f
             gravity = Gravity.CENTER
             setTextColor(android.graphics.Color.rgb(198, 211, 232))
@@ -1955,7 +1955,7 @@ class MainActivity : ThemedActivity(),
         }
         offer.addView(playIcon, LinearLayout.LayoutParams(dp(66), dp(66)))
         val offerText = TextView(this).apply {
-            text = "Посмотрите короткую рекламу\\nи продолжите бесплатно"
+            text = if (isAdminLink) "Посмотрите короткую рекламу\nи продлите доступ" else "Посмотрите короткую рекламу\nи продолжите бесплатно"
             textSize = 17f
             setTextColor(android.graphics.Color.WHITE)
             setPadding(dp(16), 0, 0, 0)
