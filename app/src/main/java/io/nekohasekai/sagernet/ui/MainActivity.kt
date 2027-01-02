@@ -1127,39 +1127,6 @@ class MainActivity : ThemedActivity(),
     private var adminLinkActions: LinearLayout? = null
     private var cloudNodeHomeConnectButton: LinearLayout? = null
 
-    // VK banner diagnostics.
-    private fun showVkBannerDiagnostics() {
-        val details = buildString {
-            appendLine("CloudNode — отдельная диагностика VK Баннера")
-            appendLine("Дата: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
-            appendLine("Приложение: ${BuildConfig.APPLICATION_ID}")
-            appendLine("VK Ads SDK: 5.45.3 (MyTargetView)")
-            appendLine("Состояние VK fallback: ${if (vkBannerFallbackRequested) "запущен" else "не запускался"}")
-            appendLine("Причина запуска: $vkBannerFallbackReason")
-            appendLine("Запрос VK отправлялся: $vkBannerRequestStarted")
-            appendLine("Состояние последнего запроса: $vkBannerState")
-            appendLine("Текущий слот: ${vkBannerCurrentSlotId ?: "нет"}")
-            appendLine("Формат: ${vkBannerCurrentFormat ?: "нет"}")
-            appendLine("Время ответа: ${vkBannerLoadDurationMs?.let { "$it мс" } ?: "нет данных"}")
-            appendLine("Размер View: $vkBannerViewSize")
-            appendLine("Ошибка последнего запроса: ${vkBannerLastError ?: "нет"}")
-            appendLine("Баннер загружен: $vkBannerLoaded")
-            appendLine("Победитель рекламного слота: ${bannerWinner ?: "пока нет"}")
-            appendLine("Все настроенные слоты:")
-            vkBannerSlots().forEach { appendLine("• ${it.id} — ${it.format}") }
-            appendLine("История запросов и ответов:")
-            if (vkBannerAttemptHistory.isEmpty()) appendLine("нет событий")
-            else vkBannerAttemptHistory.forEach { appendLine("• $it") }
-        }
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("CloudNode VK banner diagnostics", details))
-        MaterialAlertDialogBuilder(this)
-            .setTitle("Диагностика VK Баннера")
-            .setMessage(details + "\n\nДиагностика скопирована в буфер обмена.")
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
     private fun showCloudNodeHome() {
         binding.fragmentHolder.visibility = View.GONE
         if (cloudNodeHomeView == null) {
@@ -1277,12 +1244,6 @@ class MainActivity : ThemedActivity(),
             page.addView(donateButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ).apply { bottomMargin = dp(8) })
-
-            page.addView(actionButton("Диагностика VK Баннера", {
-                showVkBannerDiagnostics()
-            }), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
-            ).apply { topMargin = dp(8) })
 
             // Keep the ad slot after every home-screen button, at the bottom of the page.
             val bannerSlot = android.widget.FrameLayout(this).apply {
